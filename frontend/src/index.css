@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    body {
+        @apply bg-warm-veil dark:bg-dark-bg text-gray-900 dark:text-gray-100 font-sans antialiased overflow-x-hidden selection:bg-primary/30 selection:text-primary transition-colors duration-300;
+    }
+}
+
+@layer components {
+    .glass-panel {
+        @apply bg-white/70 dark:bg-dark-card/70 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-2xl shadow-xl shadow-primary/5 transition-all duration-500 ease-out;
+    }
+
+    .glass-panel:hover {
+        @apply shadow-glow border-white/40 dark:border-white/20 transform translate-y-[-2px];
+    }
+
+    .btn-primary {
+        @apply bg-primary text-white px-6 py-3 rounded-xl shadow-lg shadow-primary/30 hover:shadow-primary/50 hover:-translate-y-0.5 active:translate-y-0 transition-all duration-300 font-bold tracking-wide relative overflow-hidden;
+    }
+
+    .btn-primary::after {
+        content: '';
+        @apply absolute inset-0 bg-white/20 translate-x-[-100%] skew-x-[-15deg] transition-transform duration-500;
+    }
+
+    .btn-primary:hover::after {
+        @apply translate-x-[100%];
+    }
+
+    .input-field {
+        @apply bg-white/50 dark:bg-dark-surface border border-gray-200 dark:border-white/10 rounded-xl px-4 py-3 text-gray-900 dark:text-white outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all w-full placeholder-gray-400 backdrop-blur-sm;
+    }
+
+    .nav-link {
+        @apply text-gray-500 dark:text-gray-400 px-4 py-2 rounded-lg transition-all duration-300 hover:text-primary dark:hover:text-white hover:bg-primary/5 dark:hover:bg-white/5 flex items-center gap-2 font-medium;
+    }
+
+    .nav-link.active {
+        @apply text-primary dark:text-white bg-primary/10 dark:bg-white/5 shadow-inner scale-105;
+    }
+}
+
+/* Modern Scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    @apply bg-gray-300 dark:bg-white/10 rounded-full hover:bg-gray-400 dark:hover:bg-white/20 transition-colors border-2 border-transparent bg-clip-content;
+}
