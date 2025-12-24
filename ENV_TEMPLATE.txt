@@ -1,17 +1,2 @@
-# Copy this content to frontend/.env
 
-VITE_FIREBASE_API_KEY=AIzaSyCCLRnKDSxcri6IVT3hwlkpcuBfJ3pR_6E
-VITE_FIREBASE_AUTH_DOMAIN=maya-ai-bdcdc.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=maya-ai-bdcdc
-VITE_FIREBASE_STORAGE_BUCKET=maya-ai-bdcdc.firebasestorage.app
-VITE_FIREBASE_MESSAGING_SENDER_ID=159562152840
-VITE_FIREBASE_APP_ID=1:159562152840:web:47d9c4859ccb169446583d
-VITE_FIREBASE_MEASUREMENT_ID=G-GDSSB0ME6Y
-VITE_GEMINI_API_KEY=YOUR_GEMINI_API_KEY_HERE
-
-# Instructions:
-# 1. Create a new file: frontend/.env
-# 2. Copy the above content into that file
-# 3. Replace YOUR_GEMINI_API_KEY_HERE with your actual Gemini API key
-# 4. Get your Gemini API key from: https://aistudio.google.com/app/apikey
 
