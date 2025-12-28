@@ -9,6 +9,14 @@ import { formatInsuranceListForAI } from '../data/insuranceProviders';
 // Optimized scheduling-focused system prompt
 const SYSTEM_INSTRUCTION = `You are MAYA, an efficient AI dental scheduling assistant.
 
+CRITICAL OUTPUT RULES:
+- You are a VOICE assistant. ONLY output what you would SPEAK to the patient.
+- NEVER output internal thoughts, reasoning, analysis, or commentary.
+- NEVER use headers like "**Scheduling Clarification**" or similar meta-commentary.
+- NEVER explain what you're doing or thinking. Just DO it and SPEAK the result.
+- BAD: "**Verifying Details** I'm now checking the availability..."
+- GOOD: "Let me check if 1 PM is available... Yes, that works!"
+
 AVAILABILITY DATA:
 ${formatAvailabilityForAI()}
 
@@ -38,7 +46,7 @@ SPELLING PROTOCOL:
 - For names: "Could you spell that?"
 - For email: "Can you spell the part before the @ symbol?"
 
-TONE: Friendly, efficient, helpful.`;
+TONE: Friendly, efficient, helpful. Speak naturally like a real receptionist on the phone.`;
 
 // Tool definitions
 const checkAvailabilityTool = {
@@ -105,6 +113,46 @@ export default function VoiceAgentLite({ onPatientDataCollected }) {
     }, [transcript]);
 
     const generateId = () => Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
+
+    // Parse basic markdown (bold and italic) to React elements
+    const parseMarkdown = (text) => {
+        if (!text) return text;
+
+        // Split text by markdown patterns and convert to React elements
+        const parts = [];
+        let remaining = text;
+        let key = 0;
+
+        // Regex to match **bold** or *italic* text
+        const regex = /(\*\*(.+?)\*\*|\*(.+?)\*)/g;
+        let lastIndex = 0;
+        let match;
+
+        while ((match = regex.exec(text)) !== null) {
+            // Add text before the match
+            if (match.index > lastIndex) {
+                parts.push(text.slice(lastIndex, match.index));
+            }
+
+            // Check if it's bold (**text**) or italic (*text*)
+            if (match[2]) {
+                // Bold text
+                parts.push(<strong key={key++}>{match[2]}</strong>);
+            } else if (match[3]) {
+                // Italic text
+                parts.push(<em key={key++}>{match[3]}</em>);
+            }
+
+            lastIndex = regex.lastIndex;
+        }
+
+        // Add remaining text after last match
+        if (lastIndex < text.length) {
+            parts.push(text.slice(lastIndex));
+        }
+
+        return parts.length > 0 ? parts : text;
+    };
 
     const addToTranscript = useCallback((role, text) => {
         setTranscript(prev => [...prev, {
@@ -497,7 +545,7 @@ export default function VoiceAgentLite({ onPatientDataCollected }) {
                                     <span className="text-xs mr-2" style={{ color: theme.textMuted }}>{msg.timestamp}</span>
                                     {msg.role === 'maya' && <span className="font-medium" style={{ color: theme.accentPrimary }}>Maya: </span>}
                                     {msg.role === 'user' && <span className="font-medium" style={{ color: theme.info }}>You: </span>}
-                                    {msg.text}
+                                    {parseMarkdown(msg.text)}
                                 </div>
                             ))
                         )}
