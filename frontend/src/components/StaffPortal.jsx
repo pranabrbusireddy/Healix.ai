@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Mail, FileText, CheckCircle, User, MapPin, Lock, Phone } from 'lucide-react';
+import { Mail, FileText, CheckCircle, User, MapPin, Lock, Phone, Calendar, Clock } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 
 export default function StaffPortal({ patients }) {
+  const { theme } = useTheme();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState(false);
@@ -17,155 +19,170 @@ export default function StaffPortal({ patients }) {
   };
 
   const handleSendReport = () => {
-    // Simulation of email sending
-    alert("Full report has been compiled and emailed to pranabrbusireddy@gmail.com");
-    const body = patients.map(p => 
+    const body = patients.map(p =>
       `Patient: ${p.firstName} ${p.lastName}\nLocation: ${p.location}\nEmail: ${p.email}\nPhone: ${p.phoneNumber}\nInsurance: ${p.insuranceProvider}\nReason: ${p.reasonForCall}\n\n`
     ).join('------------------\n');
-    
+
     window.location.href = `mailto:pranabrbusireddy@gmail.com?subject=Daily Patient Intake Report&body=${encodeURIComponent(body)}`;
   };
 
   if (!isAuthenticated) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[600px] px-4">
-        <div className="w-full max-w-md p-8 bg-zinc-900 rounded-3xl border border-white/10 shadow-2xl backdrop-blur-sm relative overflow-hidden">
-             {/* Background Glow */}
-            <div className="absolute top-0 right-0 w-32 h-32 bg-teal-500/10 rounded-full blur-[40px] pointer-events-none"></div>
-
-            <div className="flex justify-center mb-6 relative z-10">
-                <div className="p-5 bg-black rounded-full border border-white/10 shadow-inner">
-                    <Lock className="w-8 h-8 text-teal-400" />
-                </div>
+      <div className="flex flex-col items-center justify-center min-h-[600px] px-4" style={{ backgroundColor: theme.bgPrimary }}>
+        <div className="w-full max-w-md p-8 rounded-2xl border" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
+          <div className="flex justify-center mb-6">
+            <div className="p-4 rounded-full" style={{ backgroundColor: `${theme.accentPrimary}15` }}>
+              <Lock className="w-6 h-6" style={{ color: theme.accentPrimary }} />
             </div>
-            
-            <h2 className="text-3xl font-bold text-center text-white font-serif mb-2 relative z-10">
-                Staff Access
-            </h2>
-            <p className="text-center text-slate-400 mb-8 text-sm relative z-10">
-                This area is restricted to authorized dental staff. Please enter your security key.
-            </p>
-            
-            <form onSubmit={handleLogin} className="space-y-4 relative z-10">
-                <div className="relative">
-                    <input
-                        type="password"
-                        value={password}
-                        onChange={(e) => {
-                            setPassword(e.target.value);
-                            setError(false);
-                        }}
-                        placeholder="Enter Password"
-                        className={`w-full p-4 bg-white/5 border ${error ? 'border-red-500/50 focus:border-red-500' : 'border-white/10 focus:border-teal-500/50'} rounded-xl text-white focus:outline-none focus:ring-1 ${error ? 'focus:ring-red-500/50' : 'focus:ring-teal-500/50'} transition-all placeholder:text-slate-600`}
-                    />
-                </div>
-                
-                {error && (
-                    <div className="text-red-400 text-xs text-center bg-red-900/20 py-2 rounded-lg border border-red-900/30 animate-pulse">
-                        Access Denied: Incorrect Password
-                    </div>
-                )}
-                
-                <button
-                    type="submit"
-                    className="w-full py-4 bg-teal-400 hover:bg-teal-300 text-black font-bold rounded-xl transition-all hover:shadow-[0_0_20px_rgba(45,212,191,0.3)] hover:-translate-y-0.5"
-                >
-                    Unlock Portal
-                </button>
-            </form>
+          </div>
+
+          <h2 className="text-2xl font-semibold text-center mb-2" style={{ color: theme.textPrimary }}>
+            Staff Portal
+          </h2>
+          <p className="text-center text-sm mb-6" style={{ color: theme.textSecondary }}>
+            Authorized personnel only. Enter your credentials to continue.
+          </p>
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => { setPassword(e.target.value); setError(false); }}
+              placeholder="Access Code"
+              className="w-full p-3 rounded-lg border focus:outline-none"
+              style={{
+                backgroundColor: theme.bgInput,
+                borderColor: error ? theme.error : theme.border,
+                color: theme.textPrimary
+              }}
+            />
+
+            {error && (
+              <div className="text-xs text-center py-2 px-3 rounded-lg" style={{ backgroundColor: theme.errorBg, color: theme.error }}>
+                Invalid credentials
+              </div>
+            )}
+
+            <button type="submit" className="w-full py-3 rounded-lg font-medium" style={{ backgroundColor: theme.accentPrimary, color: theme.textInverse }}>
+              Sign In
+            </button>
+          </form>
         </div>
       </div>
     );
   }
 
+  // Calculate quick stats
+  const todayCount = patients.filter(p => new Date(p.timestamp).toDateString() === new Date().toDateString()).length;
+  const pendingCount = patients.filter(p => p.status !== 'confirmed').length;
+
   return (
-    <div className="max-w-7xl mx-auto py-10 px-4 sm:px-6 lg:px-8">
-      <div className="md:flex md:items-center md:justify-between mb-8">
-        <div className="flex-1 min-w-0">
-          <h2 className="text-3xl font-bold leading-7 text-white font-serif">
-            Staff Portal
-          </h2>
-          <p className="mt-2 text-sm text-slate-400">
-            Review collected patient information from AI agents.
-          </p>
-        </div>
-        <div className="mt-4 flex md:mt-0 md:ml-4">
+    <div className="min-h-screen p-6" style={{ backgroundColor: theme.bgPrimary }}>
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-8">
+          <div>
+            <h1 className="text-2xl font-semibold mb-1" style={{ color: theme.textPrimary }}>Patient Records</h1>
+            <p className="text-sm" style={{ color: theme.textSecondary }}>
+              Review and manage collected patient information
+            </p>
+          </div>
           <button
             onClick={handleSendReport}
-            type="button"
-            className="inline-flex items-center px-6 py-3 border border-transparent rounded-full shadow-lg text-sm font-bold text-black bg-teal-400 hover:bg-teal-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 focus:ring-offset-black transition-all"
+            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium"
+            style={{ backgroundColor: theme.accentPrimary, color: theme.textInverse }}
           >
-            <Mail className="-ml-1 mr-2 h-5 w-5" />
-            Email Report
+            <Mail className="w-4 h-4" />
+            Export Report
           </button>
         </div>
-      </div>
 
-      <div className="space-y-4">
+        {/* Quick Stats */}
+        <div className="grid grid-cols-3 gap-4 mb-6">
+          <div className="rounded-xl border p-4" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
+            <p className="text-2xl font-semibold" style={{ color: theme.textPrimary }}>{patients.length}</p>
+            <p className="text-xs" style={{ color: theme.textMuted }}>Total Records</p>
+          </div>
+          <div className="rounded-xl border p-4" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
+            <p className="text-2xl font-semibold" style={{ color: theme.textPrimary }}>{todayCount}</p>
+            <p className="text-xs" style={{ color: theme.textMuted }}>Today</p>
+          </div>
+          <div className="rounded-xl border p-4" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
+            <p className="text-2xl font-semibold" style={{ color: pendingCount > 0 ? theme.warning : theme.textPrimary }}>{pendingCount}</p>
+            <p className="text-xs" style={{ color: theme.textMuted }}>Pending Review</p>
+          </div>
+        </div>
+
+        {/* Patient List */}
         {patients.length === 0 ? (
-          <div className="p-16 text-center border border-dashed border-white/10 rounded-3xl bg-white/5">
-            <FileText className="mx-auto h-12 w-12 text-slate-500 mb-4" />
-            <p className="text-slate-300 text-lg">No patient records collected yet.</p>
-            <p className="text-sm text-slate-500 mt-2">Start a Voice or Chat session to collect data.</p>
+          <div className="text-center py-16 rounded-xl border" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
+            <FileText className="mx-auto h-10 w-10 mb-4" style={{ color: theme.textMuted }} />
+            <p style={{ color: theme.textSecondary }}>No patient records</p>
+            <p className="text-sm mt-1" style={{ color: theme.textMuted }}>Records will appear here after voice or chat sessions</p>
           </div>
         ) : (
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {patients.map((patient) => (
-              <li key={patient.id} className="col-span-1 bg-zinc-900 rounded-2xl border border-white/5 shadow-lg hover:border-teal-500/30 transition-all duration-300 group">
-                <div className="p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center space-x-3">
-                        <div className="flex-shrink-0 h-10 w-10 rounded-full bg-teal-900/20 flex items-center justify-center border border-teal-500/20 group-hover:border-teal-500/50 transition-colors">
-                            <User className="h-5 w-5 text-teal-400" />
-                        </div>
-                        <div>
-                             <p className="text-sm font-medium text-white truncate">
-                                {patient.firstName} {patient.lastName}
-                            </p>
-                            <p className="text-xs text-slate-400 flex items-center mt-0.5">
-                                <MapPin className="w-3 h-3 mr-1" /> {patient.location}
-                            </p>
-                        </div>
+              <div key={patient.id} className="rounded-xl border p-5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
+                <div className="flex items-start justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: `${theme.accentPrimary}15` }}>
+                      <span className="text-sm font-medium" style={{ color: theme.accentPrimary }}>
+                        {patient.firstName?.[0]}{patient.lastName?.[0]}
+                      </span>
                     </div>
-                    <span className={`px-2 py-1 text-xs font-semibold rounded-full bg-green-900/30 text-green-400 border border-green-500/20`}>
-                        {patient.status.toUpperCase()}
-                    </span>
+                    <div>
+                      <p className="font-medium" style={{ color: theme.textPrimary }}>
+                        {patient.firstName} {patient.lastName}
+                      </p>
+                      <p className="text-xs flex items-center gap-1" style={{ color: theme.textMuted }}>
+                        <MapPin className="w-3 h-3" /> {patient.location}
+                      </p>
+                    </div>
                   </div>
-                  
-                  <div className="space-y-3">
-                      <div className="flex items-center text-sm text-slate-300">
-                        <Mail className="flex-shrink-0 mr-2 h-4 w-4 text-slate-500" />
-                        <span className="truncate">{patient.email}</span>
-                      </div>
-                      <div className="flex items-center text-sm text-slate-300">
-                        <Phone className="flex-shrink-0 mr-2 h-4 w-4 text-slate-500" />
-                        <span className="truncate">{patient.phoneNumber || 'N/A'}</span>
-                      </div>
-                      <div className="flex items-center text-sm text-slate-300">
-                        <CheckCircle className="flex-shrink-0 mr-2 h-4 w-4 text-slate-500" />
-                        <span className="truncate">{patient.insuranceProvider}</span>
-                      </div>
-                      <div className="pt-3 border-t border-white/5">
-                          <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">Reason</p>
-                          <p className="text-sm text-white font-medium">{patient.reasonForCall}</p>
-                      </div>
+                  <span className="text-xs px-2 py-0.5 rounded" style={{
+                    backgroundColor: patient.status === 'confirmed' ? theme.successBg : theme.warningBg,
+                    color: patient.status === 'confirmed' ? theme.success : theme.warning
+                  }}>
+                    {patient.status}
+                  </span>
+                </div>
+
+                <div className="space-y-2 text-sm">
+                  <div className="flex items-center gap-2" style={{ color: theme.textSecondary }}>
+                    <Mail className="w-3.5 h-3.5" style={{ color: theme.textMuted }} />
+                    <span className="truncate">{patient.email}</span>
                   </div>
-                  
-                  <div className="mt-4 pt-4 flex items-center justify-between border-t border-white/5">
-                     <div className="text-xs text-slate-500">
-                        {new Date(patient.timestamp).toLocaleDateString()}
-                     </div>
-                     <div className="text-xs text-slate-500">
-                        {new Date(patient.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                     </div>
+                  <div className="flex items-center gap-2" style={{ color: theme.textSecondary }}>
+                    <Phone className="w-3.5 h-3.5" style={{ color: theme.textMuted }} />
+                    <span>{patient.phoneNumber || 'N/A'}</span>
+                  </div>
+                  <div className="flex items-center gap-2" style={{ color: theme.textSecondary }}>
+                    <CheckCircle className="w-3.5 h-3.5" style={{ color: theme.textMuted }} />
+                    <span className="truncate">{patient.insuranceProvider}</span>
                   </div>
                 </div>
-              </li>
+
+                <div className="mt-4 pt-4 border-t" style={{ borderColor: theme.border }}>
+                  <p className="text-xs uppercase tracking-wide mb-1" style={{ color: theme.textMuted }}>Reason</p>
+                  <p className="text-sm" style={{ color: theme.textPrimary }}>{patient.reasonForCall}</p>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between text-xs" style={{ color: theme.textMuted }}>
+                  <span className="flex items-center gap-1">
+                    <Calendar className="w-3 h-3" />
+                    {new Date(patient.timestamp).toLocaleDateString()}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    {new Date(patient.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
       </div>
     </div>
   );
 }
-

@@ -1,32 +1,26 @@
 import { useState, useEffect } from 'react';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { CreditProvider } from './context/CreditContext';
 import NavBar from './components/NavBar';
-import VoiceAgent from './components/VoiceAgent';
+import VoiceAgentLite from './components/VoiceAgentLite';
 import ChatBot from './components/ChatBot';
 import StaffPortal from './components/StaffPortal';
+import AdminDashboard from './components/AdminDashboard';
+import PricingPage from './components/PricingPage';
+import CreditDashboard from './components/CreditDashboard';
 import { AppView } from './types';
-import { Activity, Mic, MessageSquare, Loader2 } from 'lucide-react';
+import { Mic, MessageSquare, Calendar, Clock, MapPin } from 'lucide-react';
 import { PatientService } from './services/patientService';
+import { GoogleCalendarService } from './services/googleCalendarService';
 import './App.css';
 
-// Background SVGs
-const ToothIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-    <path d="M7 4c-2.5 0-4.5 2-4.5 4.5 0 1.5 1 3.5 2.5 6 1 1.5 0 4.5-1 6.5-.5 1 0 2 1 2h2c1 0 2-1 2-2v-2c0-1 1-2 2-2s2 1 2 2v2c0 1 1 2 2 2h2c1 0 1.5-1 1-2-1-2-2-5-1-6.5 1.5-2.5 2.5-4.5 2.5-6C19.5 6 17.5 4 15 4c-1.5 0-3 1-4 2.5C10 5 8.5 4 7 4z" />
-  </svg>
-);
-
-const SparkleIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-    <path d="M12 0L14.59 9.41L24 12L14.59 14.59L12 24L9.41 14.59L0 12L9.41 9.41L12 0Z" />
-  </svg>
-);
-
-function App() {
+function AppContent() {
+  const { theme, themeName } = useTheme();
   const [currentView, setCurrentView] = useState(AppView.HOME);
   const [patients, setPatients] = useState([]);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [calendarLink, setCalendarLink] = useState(null);
 
-  // Initial Data Fetch from Firebase
   useEffect(() => {
     const fetchBackendData = async () => {
       setIsSyncing(true);
@@ -39,80 +33,163 @@ function App() {
         setIsSyncing(false);
       }
     };
-
     fetchBackendData();
   }, []);
 
-  // Handler to save data to Firebase
   const handlePatientDataCollected = async (data) => {
-    // Optimistic UI update
     setPatients(prev => [data, ...prev]);
-    
-    // Background sync
+
+    // Save to Firebase
     try {
-        await PatientService.createPatient(data);
-        console.log("Synced to Firebase successfully");
+      await PatientService.createPatient(data);
+      console.log("Synced to Firebase successfully");
     } catch (error) {
-        console.error("Firebase sync failed", error);
-        // Rollback on failure could be implemented here
+      console.error("Firebase sync failed", error);
+    }
+
+    // Create Google Calendar event
+    try {
+      const calendarResult = await GoogleCalendarService.createEvent(data);
+      if (calendarResult.success) {
+        setCalendarLink(calendarResult.calendarUrl);
+        console.log("Google Calendar event created:", calendarResult.calendarUrl);
+        setTimeout(() => setCalendarLink(null), 30000);
+      }
+    } catch (error) {
+      console.error("Google Calendar sync failed", error);
     }
   };
 
   const renderContent = () => {
     switch (currentView) {
       case AppView.VOICE_AGENT:
-        return <VoiceAgent onPatientDataCollected={handlePatientDataCollected} />;
+        return (
+          <div className="relative">
+            <VoiceAgentLite onPatientDataCollected={handlePatientDataCollected} />
+            {calendarLink && <CalendarLinkToast link={calendarLink} onClose={() => setCalendarLink(null)} theme={theme} />}
+          </div>
+        );
       case AppView.CHAT_BOT:
-        return <ChatBot onPatientDataCollected={handlePatientDataCollected} />;
+        return (
+          <div className="relative">
+            <ChatBot onPatientDataCollected={handlePatientDataCollected} />
+            {calendarLink && <CalendarLinkToast link={calendarLink} onClose={() => setCalendarLink(null)} theme={theme} />}
+          </div>
+        );
       case AppView.STAFF_PORTAL:
         return <StaffPortal patients={patients} />;
+      case AppView.ADMIN_DASHBOARD:
+        return <AdminDashboard patients={patients} />;
+      case AppView.PRICING:
+        return <PricingPage />;
+      case AppView.CREDITS:
+        return <CreditDashboard />;
       case AppView.HOME:
       default:
         return (
-          <div className="relative flex flex-col items-center justify-center min-h-[calc(100vh-80px)] px-4 overflow-hidden">
-            <div className="relative z-10 max-w-4xl text-center">
-                <div className="inline-flex items-center justify-center p-2 px-4 bg-white/5 border border-white/10 rounded-full mb-8 backdrop-blur-sm">
-                    {isSyncing ? (
-                         <Loader2 className="w-4 h-4 text-teal-400 mr-2 animate-spin" />
-                    ) : (
-                         <Activity className="w-4 h-4 text-teal-400 mr-2" />
-                    )}
-                    <span className="text-sm font-medium text-teal-100 tracking-wide">
-                        {isSyncing ? "SYNCING DATABASE..." : "AI-POWERED DENTAL INTAKE"}
-                    </span>
-                </div>
-                
-                <h1 className="text-6xl md:text-7xl font-bold text-white tracking-tight mb-8 leading-[1.1]">
-                    Dental AI <br />
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-200 to-blue-200">Assistant</span>
-                </h1>
-                
-                <p className="text-xl text-slate-300 mb-12 max-w-2xl mx-auto font-light leading-relaxed">
-                    The enterprise healthcare AI assistant that handles the whole conversation across voice, text, and chat.
-                </p>
-                
-                <div className="flex flex-col sm:flex-row gap-6 justify-center items-center">
-                    <button 
-                        onClick={() => setCurrentView(AppView.VOICE_AGENT)}
-                        className="group relative px-8 py-4 bg-white text-black rounded-full font-semibold shadow-[0_0_20px_rgba(255,255,255,0.2)] hover:shadow-[0_0_30px_rgba(255,255,255,0.3)] transition-all hover:-translate-y-0.5 text-lg flex items-center justify-center min-w-[200px]"
-                    >
-                        <Mic className="w-5 h-5 mr-2 text-black" />
-                        Meet Maya
-                        <div className="absolute inset-0 rounded-full bg-white/20 animate-pulse group-hover:hidden"></div>
-                    </button>
-                    
-                    <button 
-                        onClick={() => setCurrentView(AppView.CHAT_BOT)}
-                        className="px-8 py-4 bg-transparent text-white border border-white/20 rounded-full font-medium hover:bg-white/5 hover:border-white/40 transition-all text-lg flex items-center justify-center min-w-[200px]"
-                    >
-                        <MessageSquare className="w-5 h-5 mr-2" />
-                        Start Chat
-                    </button>
-                </div>
+          <div
+            className="relative flex flex-col items-center justify-center min-h-[calc(100vh-80px)] px-4 overflow-hidden"
+            style={{ backgroundColor: theme.bgPrimary }}
+          >
+            {/* Subtle background pattern */}
+            <div
+              className="absolute inset-0 pointer-events-none opacity-50"
+              style={{
+                backgroundImage: `radial-gradient(${theme.border} 1px, transparent 1px)`,
+                backgroundSize: '24px 24px'
+              }}
+            />
 
-                <div className="mt-20 flex justify-center gap-12 opacity-40 grayscale hover:grayscale-0 transition-all duration-500">
-                     {/* Placeholder for trust logos if needed */}
+            <div className="relative z-10 max-w-3xl text-center">
+              {/* Status indicator */}
+              <div
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full mb-8 text-xs font-medium tracking-wide uppercase"
+                style={{
+                  backgroundColor: `${theme.accentPrimary}10`,
+                  color: theme.accentPrimary
+                }}
+              >
+                <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ backgroundColor: theme.accentPrimary }} />
+                AI-Powered Patient Scheduling
+              </div>
+
+              {/* Main heading */}
+              <h1
+                className="text-3xl md:text-5xl font-semibold tracking-tight mb-4 leading-[1.1]"
+                style={{ color: theme.textPrimary }}
+              >
+                Never Miss a
+                <br />
+                <span style={{ color: theme.accentPrimary }}>
+                  Patient Call Again
+                </span>
+              </h1>
+
+              <p
+                className="text-sm mb-8 max-w-md mx-auto"
+                style={{ color: theme.textMuted }}
+              >
+                AI voice & chat scheduling, 24/7
+              </p>
+
+              {/* Value propositions */}
+              <div className="grid grid-cols-3 gap-4 mb-10 max-w-md mx-auto">
+                <div className="text-center">
+                  <p className="text-2xl font-semibold" style={{ color: theme.textPrimary }}>24/7</p>
+                  <p className="text-xs" style={{ color: theme.textMuted }}>Availability</p>
                 </div>
+                <div className="text-center border-x" style={{ borderColor: theme.border }}>
+                  <p className="text-2xl font-semibold" style={{ color: theme.textPrimary }}>30s</p>
+                  <p className="text-xs" style={{ color: theme.textMuted }}>Avg Booking</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-2xl font-semibold" style={{ color: theme.textPrimary }}>98%</p>
+                  <p className="text-xs" style={{ color: theme.textMuted }}>Accuracy</p>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3 justify-center items-center">
+                <button
+                  onClick={() => setCurrentView(AppView.VOICE_AGENT)}
+                  className="flex items-center gap-2 px-6 py-3 font-medium rounded-lg transition-all text-sm"
+                  style={{
+                    backgroundColor: theme.accentPrimary,
+                    color: theme.textInverse
+                  }}
+                >
+                  <Mic className="w-4 h-4" />
+                  Voice Scheduling
+                </button>
+
+                <button
+                  onClick={() => setCurrentView(AppView.CHAT_BOT)}
+                  className="flex items-center gap-2 px-6 py-3 rounded-lg font-medium transition-all text-sm border"
+                  style={{
+                    backgroundColor: 'transparent',
+                    color: theme.textPrimary,
+                    borderColor: theme.border
+                  }}
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  Chat Scheduling
+                </button>
+              </div>
+
+              {/* Features */}
+              <div className="mt-12 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs" style={{ color: theme.textMuted }}>
+                <span className="flex items-center gap-1.5">
+                  <Calendar className="w-3 h-3" style={{ color: theme.accentPrimary }} />
+                  Calendar Integration
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <MapPin className="w-3 h-3" style={{ color: theme.accentPrimary }} />
+                  Multi-Location
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <Clock className="w-3 h-3" style={{ color: theme.accentPrimary }} />
+                  Real-Time Availability
+                </span>
+              </div>
             </div>
           </div>
         );
@@ -120,47 +197,88 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen bg-black relative overflow-hidden">
-        {/* GLOBAL LIVE BACKGROUND - ORAL HYGIENE THEME */}
-        <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-            
-            {/* Teeth - Floating */}
-            <div className="absolute top-[10%] left-[10%] text-white/5 animate-float w-32 h-32 blur-[1px]">
-                <ToothIcon className="w-full h-full" />
-            </div>
-            <div className="absolute bottom-[20%] right-[10%] text-teal-900/20 animate-float-delayed w-48 h-48 blur-[2px]">
-                 <ToothIcon className="w-full h-full" />
-            </div>
-            <div className="absolute top-[40%] right-[25%] text-white/5 animate-float w-16 h-16 rotate-12">
-                 <ToothIcon className="w-full h-full" />
-            </div>
-
-            {/* Sparkles - Cleanliness */}
-            <div className="absolute top-[20%] right-[20%] text-teal-400/20 animate-pulse w-12 h-12">
-                <SparkleIcon className="w-full h-full" />
-            </div>
-            <div className="absolute bottom-[30%] left-[20%] text-blue-400/10 animate-pulse w-8 h-8 delay-700">
-                <SparkleIcon className="w-full h-full" />
-            </div>
-            <div className="absolute top-[15%] left-[40%] text-white/10 animate-float-delayed w-6 h-6">
-                <SparkleIcon className="w-full h-full" />
-            </div>
-
-            {/* Bubbles - Freshness */}
-            <div className="absolute bottom-[10%] left-[30%] bg-teal-500/10 rounded-full w-24 h-24 blur-xl animate-float"></div>
-            <div className="absolute top-[5%] right-[40%] bg-blue-500/10 rounded-full w-32 h-32 blur-xl animate-float-delayed"></div>
-            <div className="absolute top-[50%] left-[10%] border border-white/5 rounded-full w-12 h-12 animate-float opacity-30"></div>
-             <div className="absolute bottom-[15%] right-[5%] border border-teal-500/10 rounded-full w-8 h-8 animate-float-delayed opacity-40"></div>
-
-        </div>
+    <div className="min-h-screen transition-colors duration-300" style={{ backgroundColor: theme.bgPrimary, color: theme.textPrimary }}>
+      {/* Animated background */}
+      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+        <div
+          className="absolute top-1/4 left-1/4 w-96 h-96 rounded-full blur-[100px] animate-float"
+          style={{ backgroundColor: `${theme.accentSecondary}08` }}
+        />
+        <div
+          className="absolute bottom-1/4 right-1/4 w-80 h-80 rounded-full blur-[100px] animate-float-delayed"
+          style={{ backgroundColor: `${theme.accentPrimary}08` }}
+        />
+      </div>
 
       <div className="relative z-10 flex flex-col min-h-screen">
-          <NavBar currentView={currentView} setView={setCurrentView} />
-          <main className="flex-grow">
-            {renderContent()}
-          </main>
+        <NavBar currentView={currentView} setView={setCurrentView} />
+        <main className="flex-grow">
+          {renderContent()}
+        </main>
       </div>
     </div>
+  );
+}
+
+// Toast component for calendar link
+function CalendarLinkToast({ link, onClose, theme }) {
+  return (
+    <div
+      className="fixed bottom-6 right-6 rounded-2xl p-4 shadow-2xl max-w-sm animate-slide-up z-50 border"
+      style={{
+        backgroundColor: theme.bgCard,
+        borderColor: `${theme.accentPrimary}40`,
+        boxShadow: theme.shadowLg
+      }}
+    >
+      <div className="flex items-start gap-3">
+        <div
+          className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+          style={{ backgroundColor: `${theme.accentPrimary}20` }}
+        >
+          <Calendar className="w-5 h-5" style={{ color: theme.accentPrimary }} />
+        </div>
+        <div className="flex-1">
+          <p className="font-semibold mb-1" style={{ color: theme.textPrimary }}>Appointment Scheduled!</p>
+          <p className="text-sm mb-3" style={{ color: theme.textSecondary }}>Add to your Google Calendar</p>
+          <div className="flex gap-2">
+            <a
+              href={link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 font-medium rounded-lg text-sm transition-colors"
+              style={{
+                backgroundColor: theme.accentPrimary,
+                color: theme.textInverse
+              }}
+            >
+              Add to Calendar
+            </a>
+            <button
+              onClick={onClose}
+              className="px-4 py-2 rounded-lg text-sm transition-colors"
+              style={{
+                backgroundColor: `${theme.textPrimary}10`,
+                color: theme.textPrimary
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Wrap with ThemeProvider and CreditProvider
+function App() {
+  return (
+    <ThemeProvider>
+      <CreditProvider>
+        <AppContent />
+      </CreditProvider>
+    </ThemeProvider>
   );
 }
 

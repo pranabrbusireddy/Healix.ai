@@ -1,0 +1,523 @@
+import { useRef, useState, useCallback, useEffect } from 'react';
+import { GoogleGenAI, Modality } from '@google/genai';
+import { Mic, PhoneOff, Activity, Zap, Eye, EyeOff, Clock, MapPin } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
+import { base64ToUint8Array, createPcmBlob, decodeAudioData } from '../utils/audioUtils';
+import { formatAvailabilityForAI, checkTimeAvailability, LOCATIONS } from '../data/availability';
+import { formatInsuranceListForAI } from '../data/insuranceProviders';
+
+// Optimized scheduling-focused system prompt
+const SYSTEM_INSTRUCTION = `You are MAYA, an efficient AI dental scheduling assistant.
+
+AVAILABILITY DATA:
+${formatAvailabilityForAI()}
+
+${formatInsuranceListForAI()}
+
+CORE RULES:
+1. ENGLISH ONLY - If user speaks another language, say: "I can only assist in English."
+2. BE CONCISE - Keep responses under 30 words when possible.
+3. NEVER ask multiple questions at once.
+4. When user mentions insurance, match to the closest known provider from the list above.
+
+SCHEDULING FLOW:
+1. GREET: "Hi, I'm Maya! Which office - Belle Mead or Reddington?"
+2. Get preferred DATE and TIME
+3. CHECK AVAILABILITY using the checkAvailability tool
+4. If unavailable: Offer alternatives (same location different time, OR same time at other location)
+5. Collect: First name, Last name, Phone, Email, Insurance, Reason
+6. CONFIRM and call saveAppointment tool
+
+AVAILABILITY LOGIC:
+- When a requested time is NOT available at their chosen location, ALWAYS offer:
+  a) The nearest available time at their preferred location
+  b) The exact requested time at the OTHER location if available
+- Example: "4 PM isn't available at Reddington, but I have 4 PM at Belle Mead, or 4:30 PM at Reddington. Which works?"
+
+SPELLING PROTOCOL:
+- For names: "Could you spell that?"
+- For email: "Can you spell the part before the @ symbol?"
+
+TONE: Friendly, efficient, helpful.`;
+
+// Tool definitions
+const checkAvailabilityTool = {
+    name: 'checkAvailability',
+    description: 'Check if a specific time slot is available at a location. Returns availability status and alternatives if not available.',
+    parameters: {
+        type: 'OBJECT',
+        properties: {
+            location: { type: 'STRING', description: 'Belle Mead Dental or Reddington Dental' },
+            date: { type: 'STRING', description: 'Date in YYYY-MM-DD format, or "today" for current date' },
+            time: { type: 'STRING', description: 'Requested time like "4:00 PM" or "10:30 AM"' }
+        },
+        required: ['location', 'time']
+    }
+};
+
+const saveAppointmentTool = {
+    name: 'saveAppointment',
+    description: 'Save confirmed appointment after all details collected.',
+    parameters: {
+        type: 'OBJECT',
+        properties: {
+            location: { type: 'STRING', description: 'Dental office location' },
+            appointmentDate: { type: 'STRING', description: 'Appointment date' },
+            appointmentTime: { type: 'STRING', description: 'Confirmed appointment time' },
+            firstName: { type: 'STRING', description: 'Patient first name' },
+            lastName: { type: 'STRING', description: 'Patient last name' },
+            email: { type: 'STRING', description: 'Patient email' },
+            phoneNumber: { type: 'STRING', description: 'Patient phone' },
+            insuranceProvider: { type: 'STRING', description: 'Insurance provider name' },
+            reasonForVisit: { type: 'STRING', description: 'Reason for appointment' }
+        },
+        required: ['location', 'appointmentTime', 'firstName', 'lastName', 'phoneNumber']
+    }
+};
+
+export default function VoiceAgentLite({ onPatientDataCollected }) {
+    const { theme } = useTheme();
+
+    // Core state
+    const [isActive, setIsActive] = useState(false);
+    const [status, setStatus] = useState('idle'); // idle, connecting, connected, error
+    const [volume, setVolume] = useState(0);
+
+    // Transcript state
+    const [transcript, setTranscript] = useState([]);
+    const [showTranscript, setShowTranscript] = useState(true);
+
+    // Testing mode
+    const [testMode, setTestMode] = useState(false);
+
+    // Refs
+    const audioContextRef = useRef(null);
+    const inputSourceRef = useRef(null);
+    const scriptProcessorRef = useRef(null);
+    const sessionRef = useRef(null);
+    const nextStartTimeRef = useRef(0);
+    const sourcesRef = useRef(new Set());
+    const transcriptEndRef = useRef(null);
+
+    // Auto-scroll transcript
+    useEffect(() => {
+        transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [transcript]);
+
+    const generateId = () => Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
+
+    const addToTranscript = useCallback((role, text) => {
+        setTranscript(prev => [...prev, {
+            id: generateId(),
+            role,
+            text,
+            timestamp: new Date().toLocaleTimeString()
+        }]);
+    }, []);
+
+    const ensureAudioContext = () => {
+        if (!audioContextRef.current) {
+            audioContextRef.current = new (window.AudioContext || window.webkitAudioContext)({
+                sampleRate: 24000,
+            });
+        } else if (audioContextRef.current.state === 'suspended') {
+            audioContextRef.current.resume();
+        }
+        return audioContextRef.current;
+    };
+
+    // Handle tool calls
+    const handleToolCall = async (call, sessionPromise) => {
+        console.log('Tool called:', call.name, call.args);
+        addToTranscript('system', `🔧 Tool: ${call.name}`);
+
+        if (call.name === 'checkAvailability') {
+            const { location, date, time } = call.args;
+            const dateStr = date === 'today' || !date ? new Date().toISOString().split('T')[0] : date;
+            const result = checkTimeAvailability(location, dateStr, time);
+
+            addToTranscript('system', result.available
+                ? `✅ ${time} available at ${location}`
+                : `❌ ${time} not available - checking alternatives...`
+            );
+
+            const session = await sessionPromise;
+            session.sendToolResponse({
+                functionResponses: {
+                    id: call.id,
+                    name: call.name,
+                    response: { result }
+                }
+            });
+        }
+
+        if (call.name === 'saveAppointment') {
+            const args = call.args;
+            const newPatient = {
+                id: generateId(),
+                firstName: args.firstName,
+                lastName: args.lastName,
+                email: args.email || '',
+                phoneNumber: args.phoneNumber,
+                location: args.location,
+                insuranceProvider: args.insuranceProvider || '',
+                reasonForCall: args.reasonForVisit || '',
+                appointmentTime: args.appointmentTime,
+                appointmentDate: args.appointmentDate || new Date().toISOString().split('T')[0],
+                timestamp: new Date().toISOString(),
+                status: 'scheduled'
+            };
+
+            console.log('Saving appointment:', newPatient);
+            addToTranscript('system', `📅 Appointment saved: ${args.firstName} ${args.lastName} @ ${args.appointmentTime}`);
+            onPatientDataCollected(newPatient);
+
+            const session = await sessionPromise;
+            session.sendToolResponse({
+                functionResponses: {
+                    id: call.id,
+                    name: call.name,
+                    response: { result: { success: true, confirmationNumber: generateId().toUpperCase() } }
+                }
+            });
+        }
+    };
+
+    const startSession = async () => {
+        try {
+            setStatus('connecting');
+            setTranscript([]);
+            addToTranscript('system', 'Connecting to Maya...');
+
+            ensureAudioContext();
+
+            const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+            if (!apiKey) {
+                addToTranscript('system', '❌ API Key not found');
+                setStatus('error');
+                return;
+            }
+
+            const ai = new GoogleGenAI({ apiKey });
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+            const sessionPromise = ai.live.connect({
+                model: 'gemini-2.5-flash-native-audio-preview-12-2025',
+                config: {
+                    responseModalities: [Modality.AUDIO],
+                    systemInstruction: SYSTEM_INSTRUCTION,
+                    tools: [{ functionDeclarations: [checkAvailabilityTool, saveAppointmentTool] }],
+                    speechConfig: {
+                        voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
+                    },
+                },
+                callbacks: {
+                    onopen: async () => {
+                        console.log('Session Opened');
+                        setStatus('connected');
+                        setIsActive(true);
+                        addToTranscript('system', '✅ Connected');
+
+                        const inputCtx = new AudioContext({ sampleRate: 16000 });
+                        const source = inputCtx.createMediaStreamSource(stream);
+                        const processor = inputCtx.createScriptProcessor(4096, 1, 1);
+
+                        processor.onaudioprocess = (e) => {
+                            const inputData = e.inputBuffer.getChannelData(0);
+                            let sum = 0;
+                            for (let i = 0; i < inputData.length; i++) sum += inputData[i] * inputData[i];
+                            const rms = Math.sqrt(sum / inputData.length);
+                            setVolume(Math.min(rms * 5, 1));
+
+                            const pcmBlob = createPcmBlob(inputData);
+                            sessionPromise.then(session => {
+                                session.sendRealtimeInput({ media: pcmBlob });
+                            });
+                        };
+
+                        source.connect(processor);
+                        processor.connect(inputCtx.destination);
+                        inputSourceRef.current = source;
+                        scriptProcessorRef.current = processor;
+                    },
+
+                    onmessage: async (msg) => {
+                        const serverContent = msg.serverContent;
+
+                        if (serverContent?.interrupted) {
+                            sourcesRef.current.forEach(s => s.stop());
+                            sourcesRef.current.clear();
+                            nextStartTimeRef.current = 0;
+                        }
+
+                        // Handle text transcription if available
+                        if (serverContent?.modelTurn?.parts) {
+                            for (const part of serverContent.modelTurn.parts) {
+                                if (part.text) {
+                                    addToTranscript('maya', part.text);
+                                }
+                            }
+                        }
+
+                        // Handle tool calls
+                        if (msg.toolCall) {
+                            for (const call of msg.toolCall.functionCalls) {
+                                await handleToolCall(call, sessionPromise);
+                            }
+                        }
+
+                        // Handle audio output
+                        if (serverContent?.modelTurn?.parts?.[0]?.inlineData?.data) {
+                            const base64 = serverContent.modelTurn.parts[0].inlineData.data;
+                            const audioCtx = ensureAudioContext();
+                            nextStartTimeRef.current = Math.max(nextStartTimeRef.current, audioCtx.currentTime);
+
+                            const audioBuffer = await decodeAudioData(
+                                base64ToUint8Array(base64),
+                                audioCtx
+                            );
+
+                            const source = audioCtx.createBufferSource();
+                            source.buffer = audioBuffer;
+
+                            // Speed up playback in test mode
+                            if (testMode) {
+                                source.playbackRate.value = 1.5;
+                            }
+
+                            source.connect(audioCtx.destination);
+                            source.onended = () => sourcesRef.current.delete(source);
+                            source.start(nextStartTimeRef.current);
+                            nextStartTimeRef.current += audioBuffer.duration / (testMode ? 1.5 : 1);
+                            sourcesRef.current.add(source);
+                        }
+                    },
+
+                    onclose: () => {
+                        console.log('Session Closed');
+                        addToTranscript('system', '📴 Session ended');
+                        setStatus('idle');
+                        setIsActive(false);
+                    },
+
+                    onerror: (err) => {
+                        console.error('Session Error', err);
+                        addToTranscript('system', `❌ Error: ${err.message || 'Connection failed'}`);
+                        setStatus('error');
+                        setIsActive(false);
+                    }
+                }
+            });
+
+            sessionRef.current = sessionPromise;
+        } catch (e) {
+            console.error(e);
+            addToTranscript('system', `❌ ${e.message}`);
+            setStatus('error');
+        }
+    };
+
+    const endSession = async () => {
+        if (sessionRef.current) {
+            const session = await sessionRef.current;
+            session.close();
+        }
+        if (scriptProcessorRef.current) scriptProcessorRef.current.disconnect();
+        if (inputSourceRef.current) inputSourceRef.current.disconnect();
+        if (audioContextRef.current) audioContextRef.current.close();
+        audioContextRef.current = null;
+        setIsActive(false);
+        setStatus('idle');
+        setVolume(0);
+    };
+
+    return (
+        <div className="flex flex-col lg:flex-row gap-6 h-full p-4 max-w-7xl mx-auto">
+            {/* Left Panel - Voice Agent */}
+            <div
+                className="flex-1 flex flex-col items-center justify-center rounded-2xl border p-8 min-h-[400px]"
+                style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
+            >
+
+                {/* Status Bar */}
+                <div className="flex items-center gap-4 mb-8 w-full justify-center">
+                    <button
+                        onClick={() => setTestMode(!testMode)}
+                        className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all border"
+                        style={{
+                            backgroundColor: testMode ? theme.warningBg : `${theme.textPrimary}05`,
+                            color: testMode ? theme.warning : theme.textSecondary,
+                            borderColor: testMode ? `${theme.warning}40` : theme.border
+                        }}
+                    >
+                        <Zap className="w-3 h-3" />
+                        {testMode ? '1.5x Speed' : 'Test Mode'}
+                    </button>
+
+                    <button
+                        onClick={() => setShowTranscript(!showTranscript)}
+                        className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all border"
+                        style={{
+                            backgroundColor: `${theme.textPrimary}05`,
+                            color: theme.textSecondary,
+                            borderColor: theme.border
+                        }}
+                    >
+                        {showTranscript ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        Transcript
+                    </button>
+
+                    <div
+                        className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs"
+                        style={{
+                            backgroundColor: status === 'connected' ? theme.successBg :
+                                status === 'connecting' ? theme.warningBg :
+                                    status === 'error' ? theme.errorBg : `${theme.textPrimary}05`,
+                            color: status === 'connected' ? theme.success :
+                                status === 'connecting' ? theme.warning :
+                                    status === 'error' ? theme.error : theme.textMuted
+                        }}
+                    >
+                        <div
+                            className={`w-2 h-2 rounded-full ${status === 'connected' || status === 'connecting' ? 'animate-pulse' : ''}`}
+                            style={{
+                                backgroundColor: status === 'connected' ? theme.success :
+                                    status === 'connecting' ? theme.warning :
+                                        status === 'error' ? theme.error : theme.textMuted
+                            }}
+                        />
+                        {status === 'idle' ? 'Ready' : status.charAt(0).toUpperCase() + status.slice(1)}
+                    </div>
+                </div>
+
+                {/* Voice Visualizer */}
+                <div className="relative mb-6">
+                    <div
+                        className={`absolute inset-0 rounded-full blur-[60px] transition-all duration-75 ${isActive ? 'opacity-30' : 'opacity-0'}`}
+                        style={{ backgroundColor: theme.accentPrimary, transform: `scale(${1 + volume * 3})` }}
+                    />
+
+                    <div
+                        className="relative w-32 h-32 rounded-full flex items-center justify-center border-2 transition-all duration-100"
+                        style={{
+                            backgroundColor: isActive ? `${theme.accentPrimary}10` : theme.bgInput,
+                            borderColor: isActive ? `${theme.accentPrimary}50` : theme.border,
+                            transform: `scale(${1 + volume * 0.2})`
+                        }}
+                    >
+                        {status === 'connecting' ? (
+                            <Activity className="w-10 h-10 animate-pulse" style={{ color: theme.accentPrimary }} />
+                        ) : isActive ? (
+                            <div className="flex items-end justify-center gap-1 h-12">
+                                {[...Array(5)].map((_, i) => (
+                                    <div
+                                        key={i}
+                                        className="w-1.5 rounded-full transition-all duration-75"
+                                        style={{
+                                            backgroundColor: theme.accentPrimary,
+                                            height: `${12 + volume * 40 + Math.sin(Date.now() / 100 + i) * 8}px`,
+                                        }}
+                                    />
+                                ))}
+                            </div>
+                        ) : (
+                            <Mic className="w-10 h-10" style={{ color: theme.textMuted }} />
+                        )}
+                    </div>
+                </div>
+
+                {/* Title */}
+                <h2 className="text-2xl font-semibold mb-2" style={{ color: theme.textPrimary }}>
+                    {isActive ? 'Maya is listening...' : 'Voice Scheduling'}
+                </h2>
+                <p className="text-sm text-center mb-6 max-w-xs" style={{ color: theme.textSecondary }}>
+                    {isActive ? 'Speak naturally to schedule your appointment' : 'AI-powered dental appointment scheduling'}
+                </p>
+
+                {/* Action Button */}
+                {!isActive ? (
+                    <button
+                        onClick={startSession}
+                        className="flex items-center gap-2 px-6 py-3 font-medium rounded-lg transition-all"
+                        style={{ backgroundColor: theme.accentPrimary, color: theme.textInverse }}
+                    >
+                        <Mic className="w-5 h-5" />
+                        Start Call
+                    </button>
+                ) : (
+                    <button
+                        onClick={endSession}
+                        className="flex items-center gap-2 px-6 py-3 font-medium rounded-lg border transition-all"
+                        style={{ backgroundColor: theme.errorBg, color: theme.error, borderColor: `${theme.error}40` }}
+                    >
+                        <PhoneOff className="w-5 h-5" />
+                        End Call
+                    </button>
+                )}
+
+                {/* Quick Info */}
+                <div className="flex gap-4 mt-8 text-xs" style={{ color: theme.textMuted }}>
+                    <div className="flex items-center gap-1">
+                        <MapPin className="w-3 h-3" />
+                        2 Locations
+                    </div>
+                    <div className="flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        Live Scheduling
+                    </div>
+                </div>
+            </div>
+
+            {/* Right Panel - Live Transcript */}
+            {showTranscript && (
+                <div
+                    className="w-full lg:w-96 rounded-2xl border flex flex-col max-h-[600px]"
+                    style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
+                >
+                    <div className="px-4 py-3 border-b flex items-center justify-between" style={{ borderColor: theme.border }}>
+                        <h3 className="text-sm font-semibold" style={{ color: theme.textPrimary }}>Live Transcript</h3>
+                        <span className="text-xs" style={{ color: theme.textMuted }}>{transcript.length} messages</span>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                        {transcript.length === 0 ? (
+                            <p className="text-sm text-center py-8" style={{ color: theme.textMuted }}>
+                                Transcript will appear here when you start a call...
+                            </p>
+                        ) : (
+                            transcript.map((msg) => (
+                                <div
+                                    key={msg.id}
+                                    className="text-sm"
+                                    style={{
+                                        color: msg.role === 'system' ? theme.textMuted :
+                                            msg.role === 'maya' ? theme.accentPrimary : theme.textPrimary
+                                    }}
+                                >
+                                    <span className="text-xs mr-2" style={{ color: theme.textMuted }}>{msg.timestamp}</span>
+                                    {msg.role === 'maya' && <span className="font-medium" style={{ color: theme.accentPrimary }}>Maya: </span>}
+                                    {msg.role === 'user' && <span className="font-medium" style={{ color: theme.info }}>You: </span>}
+                                    {msg.text}
+                                </div>
+                            ))
+                        )}
+                        <div ref={transcriptEndRef} />
+                    </div>
+
+                    {/* Clear button */}
+                    {transcript.length > 0 && !isActive && (
+                        <div className="px-4 py-3 border-t" style={{ borderColor: theme.border }}>
+                            <button
+                                onClick={() => setTranscript([])}
+                                className="w-full text-xs transition-colors"
+                                style={{ color: theme.textSecondary }}
+                            >
+                                Clear Transcript
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
