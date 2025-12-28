@@ -28,9 +28,14 @@ export const GoogleCalendarService = {
         // Parse the appointment time to create proper datetime
         const eventDateTime = this.parseDateTime(appointmentDate, appointmentTime);
 
-        // Create event details
+        // Format the reason for the title - capitalize and clean up
+        const formattedReason = this.formatReasonForTitle(reasonForVisit);
+
+        // Create event details - include specific reason in title
         const eventDetails = {
-            title: `Dental Appointment - ${firstName} ${lastName}`,
+            title: formattedReason
+                ? `${formattedReason} - ${firstName} ${lastName}`
+                : `Dental Appointment - ${firstName} ${lastName}`,
             description: `
 Patient: ${firstName} ${lastName}
 Phone: ${phoneNumber}
@@ -99,6 +104,70 @@ Booked via Maya AI Scheduler
     },
 
     /**
+     * Format the reason for visit into a clean title
+     * Maps common dental terms to proper appointment titles
+     */
+    formatReasonForTitle(reason) {
+        if (!reason) return null;
+
+        const reasonLower = reason.toLowerCase().trim();
+
+        // Map common reasons to proper titles
+        const reasonMappings = {
+            'braces': 'Braces Consultation',
+            'orthodontics': 'Orthodontics Consultation',
+            'invisalign': 'Invisalign Consultation',
+            'cleaning': 'Dental Cleaning',
+            'teeth cleaning': 'Dental Cleaning',
+            'checkup': 'Dental Checkup',
+            'check up': 'Dental Checkup',
+            'check-up': 'Dental Checkup',
+            'routine': 'Routine Checkup',
+            'cavity': 'Cavity Treatment',
+            'cavities': 'Cavity Treatment',
+            'filling': 'Dental Filling',
+            'fillings': 'Dental Filling',
+            'root canal': 'Root Canal Treatment',
+            'extraction': 'Tooth Extraction',
+            'tooth extraction': 'Tooth Extraction',
+            'wisdom teeth': 'Wisdom Teeth Consultation',
+            'wisdom tooth': 'Wisdom Teeth Consultation',
+            'crown': 'Dental Crown',
+            'crowns': 'Dental Crowns',
+            'implant': 'Dental Implant Consultation',
+            'implants': 'Dental Implants Consultation',
+            'whitening': 'Teeth Whitening',
+            'teeth whitening': 'Teeth Whitening',
+            'veneer': 'Veneers Consultation',
+            'veneers': 'Veneers Consultation',
+            'denture': 'Dentures Consultation',
+            'dentures': 'Dentures Consultation',
+            'emergency': 'Emergency Dental Visit',
+            'pain': 'Dental Pain Consultation',
+            'tooth pain': 'Tooth Pain Consultation',
+            'toothache': 'Toothache Consultation',
+            'gum': 'Gum Treatment',
+            'gums': 'Gum Treatment',
+            'periodontal': 'Periodontal Treatment',
+            'x-ray': 'Dental X-Ray',
+            'xray': 'Dental X-Ray',
+            'consultation': 'Dental Consultation',
+            'new patient': 'New Patient Exam',
+            'cosmetic': 'Cosmetic Dentistry Consultation'
+        };
+
+        // Check for exact or partial matches
+        for (const [key, title] of Object.entries(reasonMappings)) {
+            if (reasonLower === key || reasonLower.includes(key)) {
+                return title;
+            }
+        }
+
+        // If no mapping found, capitalize and use as-is
+        return reason.charAt(0).toUpperCase() + reason.slice(1) + ' Appointment';
+    },
+
+    /**
      * Generate a Google Calendar URL that opens the "Add Event" dialog
      * This works without OAuth - user just clicks the link
      */
@@ -132,9 +201,14 @@ Booked via Maya AI Scheduler
      */
     async createEventWithAPI(appointment, accessToken) {
         const eventDateTime = this.parseDateTime(appointment.appointmentDate, appointment.appointmentTime);
+        const formattedReason = this.formatReasonForTitle(appointment.reasonForVisit);
+
+        const eventTitle = formattedReason
+            ? `${formattedReason} - ${appointment.firstName} ${appointment.lastName}`
+            : `Dental Appointment - ${appointment.firstName} ${appointment.lastName}`;
 
         const event = {
-            summary: `Dental Appointment - ${appointment.firstName} ${appointment.lastName}`,
+            summary: eventTitle,
             description: `
 Patient: ${appointment.firstName} ${appointment.lastName}
 Phone: ${appointment.phoneNumber}
