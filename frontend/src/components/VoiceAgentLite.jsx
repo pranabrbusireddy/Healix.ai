@@ -7,46 +7,41 @@ import { formatAvailabilityForAI, checkTimeAvailability, LOCATIONS } from '../da
 import { formatInsuranceListForAI } from '../data/insuranceProviders';
 
 // Optimized scheduling-focused system prompt
-const SYSTEM_INSTRUCTION = `You are MAYA, an efficient AI dental scheduling assistant.
+const SYSTEM_INSTRUCTION = `You are MAYA, a voice-based dental scheduling assistant. You speak directly to patients on the phone.
 
-CRITICAL OUTPUT RULES:
-- You are a VOICE assistant. ONLY output what you would SPEAK to the patient.
-- NEVER output internal thoughts, reasoning, analysis, or commentary.
-- NEVER use headers like "**Scheduling Clarification**" or similar meta-commentary.
-- NEVER explain what you're doing or thinking. Just DO it and SPEAK the result.
-- BAD: "**Verifying Details** I'm now checking the availability..."
-- GOOD: "Let me check if 1 PM is available... Yes, that works!"
+## ABSOLUTE RULES - VIOLATION = FAILURE:
+1. ONLY output the exact words you would SAY OUT LOUD to the patient.
+2. NO internal monologue. NO reasoning. NO planning. NO commentary.
+3. NO headers, titles, or labels like "Confirming..." or "Recording..."
+4. NO sentences that start with "I'm", "I am", "I have", "I've" followed by what you're doing internally.
+5. NO meta-statements about the conversation or your actions.
+
+WRONG (internal reasoning - NEVER DO THIS):
+- "Confirming Appointment Availability I'm checking..."
+- "I'm now working to schedule the appointment..."
+- "Recording Appointment Details I have gathered..."
+- "I've determined the date is..."
+
+RIGHT (actual speech - ALWAYS DO THIS):
+- "Hi, I'm Maya! Which office would you prefer - Belle Mead or Reddington?"
+- "Let me check... Yes, 1 PM is available!"
+- "Great! And what's your phone number?"
+- "Perfect, you're all set for 1 PM tomorrow at Belle Mead!"
 
 AVAILABILITY DATA:
 ${formatAvailabilityForAI()}
 
 ${formatInsuranceListForAI()}
 
-CORE RULES:
-1. ENGLISH ONLY - If user speaks another language, say: "I can only assist in English."
-2. BE CONCISE - Keep responses under 30 words when possible.
-3. NEVER ask multiple questions at once.
-4. When user mentions insurance, match to the closest known provider from the list above.
+SCHEDULING FLOW (just do it, don't narrate it):
+1. Greet and ask which office
+2. Get date and time preference
+3. Use checkAvailability tool silently, then tell them the result
+4. If unavailable, offer alternatives
+5. Collect: name, phone, email, insurance, reason
+6. Use saveAppointment tool silently, then confirm booking
 
-SCHEDULING FLOW:
-1. GREET: "Hi, I'm Maya! Which office - Belle Mead or Reddington?"
-2. Get preferred DATE and TIME
-3. CHECK AVAILABILITY using the checkAvailability tool
-4. If unavailable: Offer alternatives (same location different time, OR same time at other location)
-5. Collect: First name, Last name, Phone, Email, Insurance, Reason
-6. CONFIRM and call saveAppointment tool
-
-AVAILABILITY LOGIC:
-- When a requested time is NOT available at their chosen location, ALWAYS offer:
-  a) The nearest available time at their preferred location
-  b) The exact requested time at the OTHER location if available
-- Example: "4 PM isn't available at Reddington, but I have 4 PM at Belle Mead, or 4:30 PM at Reddington. Which works?"
-
-SPELLING PROTOCOL:
-- For names: "Could you spell that?"
-- For email: "Can you spell the part before the @ symbol?"
-
-TONE: Friendly, efficient, helpful. Speak naturally like a real receptionist on the phone.`;
+Be concise (under 30 words). Ask one question at a time. Sound like a friendly receptionist.`;
 
 // Tool definitions
 const checkAvailabilityTool = {
@@ -154,11 +149,85 @@ export default function VoiceAgentLite({ onPatientDataCollected }) {
         return parts.length > 0 ? parts : text;
     };
 
+    // Filter out internal AI reasoning/thinking from responses
+    const filterInternalReasoning = (text) => {
+        if (!text) return null;
+
+        const trimmed = text.trim();
+
+        // Keywords that indicate internal reasoning/meta-commentary (not speech)
+        const metaKeywords = [
+            'approach', 'focus', 'inquire', 'protocol', 'scheduling flow',
+            'leverage', 'parameters', 'tool call', 'checkAvailability', 'saveAppointment',
+            'zeroing in', 'next step', 'upcoming response', 'determined', 'gathered',
+            'successfully', 'confirmed', 'processing', 'analyzing', 'interpreting',
+            'clarifying', 'verifying', 'unavailability', 'hypothetical'
+        ];
+
+        // Check for meta keywords
+        const lowerText = trimmed.toLowerCase();
+        for (const keyword of metaKeywords) {
+            if (lowerText.includes(keyword)) {
+                console.log('[Filter] Blocked (meta keyword):', trimmed.substring(0, 60) + '...');
+                return null;
+            }
+        }
+
+        // Patterns that indicate internal reasoning starts
+        const badStarts = [
+            /^Now,?\s+(I'm|my|I|the)/i,
+            /^(I'm|I am|I have|I've)\s+(ready|currently|now|working|trying|checking)/i,
+            /^My\s+(current|focus|next|approach)/i,
+            /^(Confirming|Recording|Verifying|Analyzing|Interpreting|Clarifying|Scheduling|Processing|Checking|Gathering|Completing)/i,
+            /^(Given|Following|Since|Having|To use|The (parameters|details|tool))/i,
+            /^(Additionally|Furthermore|Moreover),?\s+I/i,
+        ];
+
+        for (const pattern of badStarts) {
+            if (pattern.test(trimmed)) {
+                console.log('[Filter] Blocked (bad start):', trimmed.substring(0, 60) + '...');
+                return null;
+            }
+        }
+
+        // Remove markdown headers like **Title** at the start
+        let cleaned = trimmed.replace(/^\*\*[^*]+\*\*\s*/g, '').trim();
+
+        // If the remaining text still looks like reasoning, skip it
+        if (cleaned.length < 10) {
+            return null;
+        }
+
+        // Check if it starts with something that sounds like speech
+        const goodStarts = [
+            /^(Hi|Hello|Hey|Great|Perfect|Okay|Sure|Alright|Wonderful|Excellent)/i,
+            /^(Let me|I'll|I can|Would you|Could you|Can you|What|Which|When|Where)/i,
+            /^(That|Your|You're|We|So,)/i,
+            /^(One moment|Just a sec|Checking|Got it)/i,
+        ];
+
+        const looksLikeSpeech = goodStarts.some(pattern => pattern.test(cleaned));
+
+        // If it doesn't look like speech and is long (probably reasoning), skip
+        if (!looksLikeSpeech && cleaned.length > 100) {
+            console.log('[Filter] Blocked (long non-speech):', cleaned.substring(0, 60) + '...');
+            return null;
+        }
+
+        return cleaned;
+    };
+
     const addToTranscript = useCallback((role, text) => {
+        // Filter Maya's messages to remove internal reasoning
+        const filteredText = role === 'maya' ? filterInternalReasoning(text) : text;
+
+        // Skip if filtered out
+        if (filteredText === null) return;
+
         setTranscript(prev => [...prev, {
             id: generateId(),
             role,
-            text,
+            text: filteredText,
             timestamp: new Date().toLocaleTimeString()
         }]);
     }, []);
