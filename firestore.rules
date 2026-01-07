@@ -1,0 +1,50 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Billing accounts - users can read/write their own
+    match /billing_accounts/{userId} {
+      allow read, write: if true; // For demo - should be: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Subscriptions - users can read their own
+    match /subscriptions/{userId} {
+      allow read: if true; // For demo - should be: if request.auth != null && request.auth.uid == userId;
+      allow write: if true; // Backend only in production
+    }
+
+    // Transactions - users can read their own
+    match /transactions/{transactionId} {
+      allow read: if true; // For demo - should check userId field
+      allow write: if true; // Backend only in production
+    }
+
+    // Credit usage - users can read their own, backend writes
+    match /credit_usage/{usageId} {
+      allow read: if true; // For demo - should check userId field
+      allow write: if true; // Backend only in production
+    }
+
+    // Invoices - users can read their own
+    match /invoices/{invoiceId} {
+      allow read: if true; // For demo - should check userId field
+      allow write: if true; // Backend only in production
+    }
+
+    // Patient data (existing)
+    match /patients/{patientId} {
+      allow read, write: if true;
+    }
+
+    // Appointments (existing)
+    match /appointments/{appointmentId} {
+      allow read, write: if true;
+    }
+
+    // Time slots (existing)
+    match /timeSlots/{slotId} {
+      allow read, write: if true;
+    }
+  }
+}
