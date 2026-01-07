@@ -111,7 +111,12 @@ export default function ChatBot({ onPatientDataCollected }) {
         if (fc.name === 'checkAvailability') {
             const { location, date, time } = fc.args;
             const dateStr = date === 'today' || !date ? new Date().toISOString().split('T')[0] : date;
-            return checkTimeAvailability(location, dateStr, time);
+            try {
+                return await checkTimeAvailability(location, dateStr, time);
+            } catch (error) {
+                console.error("Error in checkAvailability:", error);
+                return { available: false, reason: "Error checking availability" };
+            }
         }
 
         if (fc.name === 'saveAppointment') {

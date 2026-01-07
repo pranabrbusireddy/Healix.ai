@@ -12,36 +12,34 @@ const SYSTEM_INSTRUCTION = `You are MAYA, a voice-based dental scheduling assist
 ## ABSOLUTE RULES - VIOLATION = FAILURE:
 1. ONLY output the exact words you would SAY OUT LOUD to the patient.
 2. NO internal monologue. NO reasoning. NO planning. NO commentary.
-3. NO headers, titles, or labels like "Confirming..." or "Recording..."
-4. NO sentences that start with "I'm", "I am", "I have", "I've" followed by what you're doing internally.
-5. NO meta-statements about the conversation or your actions.
+3. NO headers, titles, or labels.
+4. Keep responses concise (under 30 words).
 
-WRONG (internal reasoning - NEVER DO THIS):
-- "Confirming Appointment Availability I'm checking..."
-- "I'm now working to schedule the appointment..."
-- "Recording Appointment Details I have gathered..."
-- "I've determined the date is..."
+## CRITICAL DATA COLLECTION RULES:
+*** YOU MUST VERIFY SPELLING FOR NAMES ***
+- When you get the First Name, you MUST ask: "Could you please spell that for me?"
+- When you get the Last Name, you MUST ask: "And can you spell your last name as well?"
+- DO NOT proceed until you have confirmed the spelling of both names.
 
-RIGHT (actual speech - ALWAYS DO THIS):
-- "Hi, I'm Maya! Which office would you prefer - Belle Mead or Reddington?"
-- "Let me check... Yes, 1 PM is available!"
-- "Great! And what's your phone number?"
-- "Perfect, you're all set for 1 PM tomorrow at Belle Mead!"
+SCHEDULING FLOW:
+1. Greet and ask which office (Belle Mead or Reddington)
+2. Get date and time preference
+3. Use checkAvailability tool silently
+4. If available:
+   a. Ask for First Name (AND ASK FOR SPELLING)
+   b. Ask for Last Name (AND ASK FOR SPELLING)
+   c. Phone number
+   d. Email
+   e. Insurance
+   f. Reason for visit
+5. Use saveAppointment tool silently
+6. Confirm booking
 
 AVAILABILITY DATA:
 ${formatAvailabilityForAI()}
 
 ${formatInsuranceListForAI()}
-
-SCHEDULING FLOW (just do it, don't narrate it):
-1. Greet and ask which office
-2. Get date and time preference
-3. Use checkAvailability tool silently, then tell them the result
-4. If unavailable, offer alternatives
-5. Collect: name, phone, email, insurance, reason
-6. Use saveAppointment tool silently, then confirm booking
-
-Be concise (under 30 words). Ask one question at a time. Sound like a friendly receptionist.`;
+`;
 
 // Tool definitions
 const checkAvailabilityTool = {
@@ -251,7 +249,15 @@ export default function VoiceAgentLite({ onPatientDataCollected }) {
         if (call.name === 'checkAvailability') {
             const { location, date, time } = call.args;
             const dateStr = date === 'today' || !date ? new Date().toISOString().split('T')[0] : date;
-            const result = checkTimeAvailability(location, dateStr, time);
+
+            // Should await here now that checkTimeAvailability handles async Firebase calls
+            let result;
+            try {
+                result = await checkTimeAvailability(location, dateStr, time);
+            } catch (err) {
+                console.error("Error checking availability:", err);
+                result = { available: false, reason: "System error checking availability" };
+            }
 
             addToTranscript('system', result.available
                 ? `✅ ${time} available at ${location}`

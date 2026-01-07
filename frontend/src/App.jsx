@@ -91,14 +91,50 @@ function AppContent() {
             className="relative flex flex-col items-center justify-center min-h-[calc(100vh-80px)] px-4 overflow-hidden"
             style={{ backgroundColor: theme.bgPrimary }}
           >
-            {/* Subtle background pattern */}
-            <div
-              className="absolute inset-0 pointer-events-none opacity-50"
-              style={{
-                backgroundImage: `radial-gradient(${theme.border} 1px, transparent 1px)`,
-                backgroundSize: '24px 24px'
-              }}
-            />
+            {/* Translucent Grid Background with Depth */}
+            <div className="absolute inset-0 pointer-events-none overflow-hidden">
+              {/* Main grid layer */}
+              <div
+                className="absolute inset-0"
+                style={{
+                  backgroundImage: `
+                    linear-gradient(to right, ${theme.textMuted} 1px, transparent 1px),
+                    linear-gradient(to bottom, ${theme.textMuted} 1px, transparent 1px)
+                  `,
+                  backgroundSize: '80px 80px',
+                  opacity: 0.35
+                }}
+              />
+
+              {/* Secondary finer grid for depth */}
+              <div
+                className="absolute inset-0"
+                style={{
+                  backgroundImage: `
+                    linear-gradient(to right, ${theme.textMuted} 1px, transparent 1px),
+                    linear-gradient(to bottom, ${theme.textMuted} 1px, transparent 1px)
+                  `,
+                  backgroundSize: '20px 20px',
+                  opacity: 0.15
+                }}
+              />
+
+              {/* Radial fade for depth effect */}
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: `radial-gradient(ellipse at center, transparent 0%, ${theme.bgPrimary}95 80%, ${theme.bgPrimary} 100%)`
+                }}
+              />
+
+              {/* Accent glow overlay */}
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: `radial-gradient(ellipse 1200px 600px at 50% 40%, ${theme.accentPrimary}12, transparent 70%)`
+                }}
+              />
+            </div>
 
             <div className="relative z-10 max-w-3xl text-center">
               {/* Status indicator */}
