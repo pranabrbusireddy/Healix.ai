@@ -1,0 +1,9 @@
+# Stripe Price IDs
+# Generated: 2026-01-07T21:42:16.856Z
+
+starter=price_1Sn4UdRvoQXPCLg5L1UXMWi5
+professional=price_1Sn4UdRvoQXPCLg5U3iui4oM
+enterprise=price_1Sn4UdRvoQXPCLg59sP2vK9q
+pack_100=price_1Sn4UeRvoQXPCLg5si4uXITg
+pack_500=price_1Sn4UeRvoQXPCLg5cw7dEs2O
+pack_1000=price_1Sn4UeRvoQXPCLg5uSMoR1bZ

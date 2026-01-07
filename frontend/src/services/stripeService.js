@@ -20,21 +20,21 @@ const STRIPE_API_URL = import.meta.env.VITE_API_URL || 'https://mayadental.onren
 export const STRIPE_PRODUCTS = {
     // Subscription plans
     STARTER: {
-        priceId: 'price_starter_monthly',
+        priceId: 'price_1Sn4UdRvoQXPCLg5L1UXMWi5',
         name: 'Starter Plan',
         type: 'subscription',
         amount: 4900, // $49.00 in cents
         interval: 'month'
     },
     PROFESSIONAL: {
-        priceId: 'price_professional_monthly',
+        priceId: 'price_1Sn4UdRvoQXPCLg5U3iui4oM',
         name: 'Professional Plan',
         type: 'subscription',
         amount: 14900, // $149.00 in cents
         interval: 'month'
     },
     ENTERPRISE: {
-        priceId: 'price_enterprise_monthly',
+        priceId: 'price_1Sn4UdRvoQXPCLg59sP2vK9q',
         name: 'Enterprise Plan',
         type: 'subscription',
         amount: 49900, // $499.00 in cents
@@ -42,21 +42,21 @@ export const STRIPE_PRODUCTS = {
     },
     // Credit packs (one-time purchases)
     CREDITS_100: {
-        priceId: 'price_credits_100',
+        priceId: 'price_1Sn4UeRvoQXPCLg5si4uXITg',
         name: '100 Credits Pack',
         type: 'one_time',
         amount: 1500, // $15.00 in cents
         credits: 100
     },
     CREDITS_500: {
-        priceId: 'price_credits_500',
+        priceId: 'price_1Sn4UeRvoQXPCLg5cw7dEs2O',
         name: '500 Credits Pack',
         type: 'one_time',
         amount: 5900, // $59.00 in cents
         credits: 500
     },
     CREDITS_1000: {
-        priceId: 'price_credits_1000',
+        priceId: 'price_1Sn4UeRvoQXPCLg5uSMoR1bZ',
         name: '1000 Credits Pack',
         type: 'one_time',
         amount: 9900, // $99.00 in cents

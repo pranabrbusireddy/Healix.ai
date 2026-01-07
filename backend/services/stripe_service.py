@@ -23,36 +23,36 @@ WEBHOOK_SECRET = os.getenv('STRIPE_WEBHOOK_SECRET', '')
 # These should match your Stripe Dashboard product/price IDs
 STRIPE_PRICES = {
     # Subscriptions
-    'price_starter_monthly': {
+    'price_1Sn4UdRvoQXPCLg5L1UXMWi5': {
         'name': 'Starter Plan',
         'type': 'subscription',
         'credits': 500,
         'tier': 'starter'
     },
-    'price_professional_monthly': {
+    'price_1Sn4UdRvoQXPCLg5U3iui4oM': {
         'name': 'Professional Plan',
         'type': 'subscription',
         'credits': 2000,
         'tier': 'professional'
     },
-    'price_enterprise_monthly': {
+    'price_1Sn4UdRvoQXPCLg59sP2vK9q': {
         'name': 'Enterprise Plan',
         'type': 'subscription',
         'credits': 10000,
         'tier': 'enterprise'
     },
     # Credit packs (one-time)
-    'price_credits_100': {
+    'price_1Sn4UeRvoQXPCLg5si4uXITg': {
         'name': '100 Credits Pack',
         'type': 'one_time',
         'credits': 100
     },
-    'price_credits_500': {
+    'price_1Sn4UeRvoQXPCLg5cw7dEs2O': {
         'name': '500 Credits Pack',
         'type': 'one_time',
         'credits': 500
     },
-    'price_credits_1000': {
+    'price_1Sn4UeRvoQXPCLg5uSMoR1bZ': {
         'name': '1000 Credits Pack',
         'type': 'one_time',
         'credits': 1000
