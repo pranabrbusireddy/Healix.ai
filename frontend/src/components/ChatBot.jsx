@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { GoogleGenAI } from '@google/genai';
-import { Send, Bot, Loader2, Calendar, Zap } from 'lucide-react';
+import { Send, Bot, Loader2, Zap } from 'lucide-react';
 import { formatAvailabilityForAI, checkTimeAvailability, LOCATIONS } from '../data/availability';
 import { formatInsuranceListForAI } from '../data/insuranceProviders';
 import { useTheme } from '../context/ThemeContext';
@@ -15,16 +15,23 @@ ${formatInsuranceListForAI()}
 CORE RULES:
 1. BE CONCISE - Keep responses under 40 words.
 2. NEVER ask multiple questions at once.
-3. Be professional and helpful.
-4. When user mentions insurance, match to the closest known provider from the list above.
+3. If the user provides Location, Date, or Time in their first message, DO NOT ask for it again. Proceed immediately to checking availability.
+4. Be professional and helpful.
 
 SCHEDULING FLOW:
-1. GREET: "Hello! I'm Maya, your scheduling assistant. Which office would you prefer - Belle Mead or Reddington?"
-2. Get preferred DATE and TIME
-3. CHECK AVAILABILITY using checkAvailability tool
-4. If unavailable: Offer alternatives (same location different time, OR same time at other location)
-5. Collect: First name, Last name, Phone, Email (optional), Insurance, Reason
-6. CONFIRM and call saveAppointment tool
+1. If user provides location/date/time upfront, immediately use checkAvailability tool.
+2. Otherwise, ask which office (Belle Mead or Reddington).
+3. Get preferred DATE and TIME.
+4. CHECK AVAILABILITY using checkAvailability tool.
+5. If unavailable: Offer alternatives (same location different time, OR same time at other location).
+6. Once time is confirmed, collect in order:
+   - First name (ask them to spell it)
+   - Last name (ask them to spell it)
+   - Phone number
+   - Email (optional)
+   - Insurance provider
+   - Reason for visit
+7. CONFIRM and call saveAppointment tool.
 
 AVAILABILITY LOGIC:
 - When requested time is NOT available, offer:
@@ -33,7 +40,7 @@ AVAILABILITY LOGIC:
 
 EXAMPLE:
 User: "I want 4 PM at Reddington tomorrow"
-Maya: "4 PM isn't available at Reddington, but I have 4 PM at Belle Mead, or 4:30 PM at Reddington. Which works better?"`;
+Maya: "Let me check... 4 PM is available at Reddington! Can I get your first name please?"`;
 
 export default function ChatBot({ onPatientDataCollected }) {
     const { theme } = useTheme();
@@ -57,9 +64,13 @@ export default function ChatBot({ onPatientDataCollected }) {
     const generateId = () => Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
 
     const initChat = () => {
+        console.log('[ChatBot] Initializing chat session...');
         if (!chatSessionRef.current) {
             const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-            if (!apiKey) return;
+            if (!apiKey) {
+                console.error('[ChatBot] API Key not found!');
+                return;
+            }
 
             const ai = new GoogleGenAI({ apiKey });
             chatSessionRef.current = ai.chats.create({
@@ -70,20 +81,20 @@ export default function ChatBot({ onPatientDataCollected }) {
                         functionDeclarations: [
                             {
                                 name: 'checkAvailability',
-                                description: 'Check time slot availability at a location',
+                                description: 'Check time slot availability at a location. Call this when user mentions a specific time and location.',
                                 parameters: {
                                     type: 'OBJECT',
                                     properties: {
-                                        location: { type: 'STRING' },
-                                        date: { type: 'STRING' },
-                                        time: { type: 'STRING' }
+                                        location: { type: 'STRING', description: 'Belle Mead Dental or Reddington Dental' },
+                                        date: { type: 'STRING', description: 'Date in YYYY-MM-DD format or "today" or "tomorrow"' },
+                                        time: { type: 'STRING', description: 'Time like "10:00 AM" or "2 PM"' }
                                     },
                                     required: ['location', 'time']
                                 }
                             },
                             {
                                 name: 'saveAppointment',
-                                description: 'Save confirmed appointment',
+                                description: 'Save confirmed appointment after collecting all patient details',
                                 parameters: {
                                     type: 'OBJECT',
                                     properties: {
@@ -104,23 +115,52 @@ export default function ChatBot({ onPatientDataCollected }) {
                     }]
                 }
             });
+            console.log('[ChatBot] Chat session created successfully');
         }
     };
 
     const handleToolCall = async (fc) => {
+        console.log(`[ChatBot] Tool called: ${fc.name}`, fc.args);
+
         if (fc.name === 'checkAvailability') {
             const { location, date, time } = fc.args;
-            const dateStr = date === 'today' || !date ? new Date().toISOString().split('T')[0] : date;
+
+            // Normalize location name
+            let normalizedLocation = location;
+            if (location?.toLowerCase().includes('belle')) {
+                normalizedLocation = LOCATIONS.BELLE_MEAD;
+            } else if (location?.toLowerCase().includes('redd')) {
+                normalizedLocation = LOCATIONS.REDDINGTON;
+            }
+
+            // Parse date
+            let dateStr;
+            if (!date || date === 'today') {
+                dateStr = new Date().toISOString().split('T')[0];
+            } else if (date === 'tomorrow') {
+                const tomorrow = new Date();
+                tomorrow.setDate(tomorrow.getDate() + 1);
+                dateStr = tomorrow.toISOString().split('T')[0];
+            } else {
+                dateStr = date;
+            }
+
+            console.log(`[ChatBot] Checking availability: ${normalizedLocation} on ${dateStr} at ${time}`);
+
             try {
-                return await checkTimeAvailability(location, dateStr, time);
+                const result = await checkTimeAvailability(normalizedLocation, dateStr, time);
+                console.log('[ChatBot] Availability result:', result);
+                return result;
             } catch (error) {
-                console.error("Error in checkAvailability:", error);
-                return { available: false, reason: "Error checking availability" };
+                console.error('[ChatBot] Error checking availability:', error);
+                return { available: false, reason: 'Error checking availability' };
             }
         }
 
         if (fc.name === 'saveAppointment') {
             const args = fc.args;
+            console.log('[ChatBot] Saving appointment:', args);
+
             const newPatient = {
                 id: generateId(),
                 firstName: args.firstName,
@@ -135,10 +175,13 @@ export default function ChatBot({ onPatientDataCollected }) {
                 timestamp: new Date().toISOString(),
                 status: 'scheduled'
             };
+
             onPatientDataCollected(newPatient);
+            console.log('[ChatBot] Appointment saved successfully');
             return { success: true, confirmationNumber: generateId().toUpperCase() };
         }
 
+        console.warn('[ChatBot] Unknown tool:', fc.name);
         return { error: 'Unknown tool' };
     };
 
@@ -154,15 +197,24 @@ export default function ChatBot({ onPatientDataCollected }) {
         setMessages(prev => [...prev, { role: 'user', text: userMsg }]);
         setLoading(true);
 
-        try {
-            if (!chatSessionRef.current) throw new Error("Chat session not initialized");
+        console.log(`[ChatBot] User message: "${userMsg}"`);
 
+        try {
+            if (!chatSessionRef.current) {
+                throw new Error('Chat session not initialized');
+            }
+
+            console.log('[ChatBot] Sending message to AI...');
             let response = await chatSessionRef.current.sendMessage({ message: userMsg });
+            console.log('[ChatBot] Initial response:', response);
 
             let maxIterations = 5;
             while (maxIterations > 0) {
                 const candidates = response.candidates;
-                const toolCalls = candidates?.[0]?.content?.parts?.filter(p => p.functionCall);
+                const parts = candidates?.[0]?.content?.parts || [];
+                const toolCalls = parts.filter(p => p.functionCall);
+
+                console.log(`[ChatBot] Response parts:`, parts.length, 'Tool calls:', toolCalls.length);
 
                 if (!toolCalls || toolCalls.length === 0) {
                     break;
@@ -172,41 +224,45 @@ export default function ChatBot({ onPatientDataCollected }) {
                     const fc = part.functionCall;
                     const result = await handleToolCall(fc);
 
+                    console.log('[ChatBot] Sending tool response back to AI...');
+                    // Send function response back to the model
                     response = await chatSessionRef.current.sendMessage({
-                        content: {
-                            parts: [{
-                                functionResponse: {
-                                    name: fc.name,
-                                    response: { result }
-                                }
-                            }]
-                        }
+                        message: [{
+                            functionResponse: {
+                                name: fc.name,
+                                response: { result }
+                            }
+                        }]
                     });
+                    console.log('[ChatBot] Tool response sent, new response:', response);
                 }
                 maxIterations--;
             }
 
+            // Extract final text response
             const finalText = response.text || response.candidates?.[0]?.content?.parts?.find(p => p.text)?.text;
+            console.log('[ChatBot] Final text:', finalText);
+
             if (finalText) {
                 setMessages(prev => [...prev, { role: 'model', text: finalText }]);
             }
 
         } catch (err) {
-            console.error(err);
-            setMessages(prev => [...prev, { role: 'model', text: "Sorry, something went wrong. Please try again." }]);
+            console.error('[ChatBot] Error:', err);
+            setMessages(prev => [...prev, { role: 'model', text: 'Sorry, something went wrong. Please try again.' }]);
         } finally {
             setLoading(false);
         }
     };
 
     const quickMessages = [
-        "Belle Mead",
-        "Today at 2pm",
-        "John",
-        "Smith",
-        "555-123-4567",
-        "Blue Cross",
-        "Cleaning"
+        'Belle Mead tomorrow at 10 AM',
+        'John',
+        'Smith',
+        '555-123-4567',
+        'john@example.com',
+        'Blue Cross',
+        'Cleaning'
     ];
 
     return (
