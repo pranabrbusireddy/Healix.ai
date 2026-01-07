@@ -4,6 +4,26 @@ import { Send, Bot, Loader2, Zap } from 'lucide-react';
 import { formatAvailabilityForAI, checkTimeAvailability, LOCATIONS } from '../data/availability';
 import { formatInsuranceListForAI } from '../data/insuranceProviders';
 import { useTheme } from '../context/ThemeContext';
+import { generateId } from '../utils/helpers';
+import { logger } from '../utils/logger';
+
+const log = logger.module('ChatBot');
+
+/**
+ * @typedef {Object} PatientData
+ * @property {string} id
+ * @property {string} firstName
+ * @property {string} lastName
+ * @property {string} email
+ * @property {string} phoneNumber
+ * @property {string} location
+ * @property {string} insuranceProvider
+ * @property {string} reasonForCall
+ * @property {string} appointmentTime
+ * @property {string} appointmentDate
+ * @property {string} timestamp
+ * @property {string} status
+ */
 
 const SYSTEM_INSTRUCTION = `You are MAYA, an efficient AI dental scheduling assistant (text-based).
 
@@ -42,6 +62,11 @@ EXAMPLE:
 User: "I want 4 PM at Reddington tomorrow"
 Maya: "Let me check... 4 PM is available at Reddington! Can I get your first name please?"`;
 
+/**
+ * Text-based chat scheduling assistant
+ * @param {Object} props
+ * @param {(data: PatientData) => void} props.onPatientDataCollected - Callback when patient data is collected
+ */
 export default function ChatBot({ onPatientDataCollected }) {
     const { theme } = useTheme();
     const [messages, setMessages] = useState([
@@ -61,14 +86,12 @@ export default function ChatBot({ onPatientDataCollected }) {
         scrollToBottom();
     }, [messages]);
 
-    const generateId = () => Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
-
     const initChat = () => {
-        console.log('[ChatBot] Initializing chat session...');
+        log.log('Initializing chat session...');
         if (!chatSessionRef.current) {
             const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
             if (!apiKey) {
-                console.error('[ChatBot] API Key not found!');
+                log.error('API Key not found!');
                 return;
             }
 
@@ -115,12 +138,12 @@ export default function ChatBot({ onPatientDataCollected }) {
                     }]
                 }
             });
-            console.log('[ChatBot] Chat session created successfully');
+            log.log('Chat session created successfully');
         }
     };
 
     const handleToolCall = async (fc) => {
-        console.log(`[ChatBot] Tool called: ${fc.name}`, fc.args);
+        log.log(`Tool called: ${fc.name}`, fc.args);
 
         if (fc.name === 'checkAvailability') {
             const { location, date, time } = fc.args;
@@ -145,21 +168,21 @@ export default function ChatBot({ onPatientDataCollected }) {
                 dateStr = date;
             }
 
-            console.log(`[ChatBot] Checking availability: ${normalizedLocation} on ${dateStr} at ${time}`);
+            log.log(`Checking availability: ${normalizedLocation} on ${dateStr} at ${time}`);
 
             try {
                 const result = await checkTimeAvailability(normalizedLocation, dateStr, time);
-                console.log('[ChatBot] Availability result:', result);
+                log.log('Availability result:', result);
                 return result;
             } catch (error) {
-                console.error('[ChatBot] Error checking availability:', error);
+                log.error('Error checking availability:', error);
                 return { available: false, reason: 'Error checking availability' };
             }
         }
 
         if (fc.name === 'saveAppointment') {
             const args = fc.args;
-            console.log('[ChatBot] Saving appointment:', args);
+            log.log('Saving appointment:', args);
 
             const newPatient = {
                 id: generateId(),
@@ -177,11 +200,11 @@ export default function ChatBot({ onPatientDataCollected }) {
             };
 
             onPatientDataCollected(newPatient);
-            console.log('[ChatBot] Appointment saved successfully');
+            log.log('Appointment saved successfully');
             return { success: true, confirmationNumber: generateId().toUpperCase() };
         }
 
-        console.warn('[ChatBot] Unknown tool:', fc.name);
+        log.warn('Unknown tool:', fc.name);
         return { error: 'Unknown tool' };
     };
 
@@ -197,16 +220,16 @@ export default function ChatBot({ onPatientDataCollected }) {
         setMessages(prev => [...prev, { role: 'user', text: userMsg }]);
         setLoading(true);
 
-        console.log(`[ChatBot] User message: "${userMsg}"`);
+        log.log(`User message: "${userMsg}"`);
 
         try {
             if (!chatSessionRef.current) {
                 throw new Error('Chat session not initialized');
             }
 
-            console.log('[ChatBot] Sending message to AI...');
+            log.log('Sending message to AI...');
             let response = await chatSessionRef.current.sendMessage({ message: userMsg });
-            console.log('[ChatBot] Initial response:', response);
+            log.log('Initial response:', response);
 
             let maxIterations = 5;
             while (maxIterations > 0) {
@@ -214,7 +237,7 @@ export default function ChatBot({ onPatientDataCollected }) {
                 const parts = candidates?.[0]?.content?.parts || [];
                 const toolCalls = parts.filter(p => p.functionCall);
 
-                console.log(`[ChatBot] Response parts:`, parts.length, 'Tool calls:', toolCalls.length);
+                log.log('Response parts:', parts.length, 'Tool calls:', toolCalls.length);
 
                 if (!toolCalls || toolCalls.length === 0) {
                     break;
@@ -224,8 +247,7 @@ export default function ChatBot({ onPatientDataCollected }) {
                     const fc = part.functionCall;
                     const result = await handleToolCall(fc);
 
-                    console.log('[ChatBot] Sending tool response back to AI...');
-                    // Send function response back to the model
+                    log.log('Sending tool response back to AI...');
                     response = await chatSessionRef.current.sendMessage({
                         message: [{
                             functionResponse: {
@@ -234,21 +256,20 @@ export default function ChatBot({ onPatientDataCollected }) {
                             }
                         }]
                     });
-                    console.log('[ChatBot] Tool response sent, new response:', response);
+                    log.log('Tool response sent, new response:', response);
                 }
                 maxIterations--;
             }
 
-            // Extract final text response
             const finalText = response.text || response.candidates?.[0]?.content?.parts?.find(p => p.text)?.text;
-            console.log('[ChatBot] Final text:', finalText);
+            log.log('Final text:', finalText);
 
             if (finalText) {
                 setMessages(prev => [...prev, { role: 'model', text: finalText }]);
             }
 
         } catch (err) {
-            console.error('[ChatBot] Error:', err);
+            log.error('Error:', err);
             setMessages(prev => [...prev, { role: 'model', text: 'Sorry, something went wrong. Please try again.' }]);
         } finally {
             setLoading(false);

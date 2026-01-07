@@ -2,6 +2,11 @@ import { useState } from 'react';
 import { Mail, FileText, CheckCircle, User, MapPin, Lock, Phone, Calendar, Clock } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
+/**
+ * Staff portal for viewing and managing patient records
+ * @param {Object} props
+ * @param {Array<import('../types').PatientData>} props.patients - List of patient records
+ */
 export default function StaffPortal({ patients }) {
   const { theme } = useTheme();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -10,7 +15,8 @@ export default function StaffPortal({ patients }) {
 
   const handleLogin = (e) => {
     e.preventDefault();
-    if (password === 'Jackfrost2408') {
+    const staffPassword = import.meta.env.VITE_STAFF_PASSWORD;
+    if (staffPassword && password === staffPassword) {
       setIsAuthenticated(true);
       setError(false);
     } else {
@@ -19,11 +25,12 @@ export default function StaffPortal({ patients }) {
   };
 
   const handleSendReport = () => {
+    const reportEmail = import.meta.env.VITE_REPORT_EMAIL || 'staff@example.com';
     const body = patients.map(p =>
       `Patient: ${p.firstName} ${p.lastName}\nLocation: ${p.location}\nEmail: ${p.email}\nPhone: ${p.phoneNumber}\nInsurance: ${p.insuranceProvider}\nReason: ${p.reasonForCall}\n\n`
     ).join('------------------\n');
 
-    window.location.href = `mailto:pranabrbusireddy@gmail.com?subject=Daily Patient Intake Report&body=${encodeURIComponent(body)}`;
+    window.location.href = `mailto:${reportEmail}?subject=Daily Patient Intake Report&body=${encodeURIComponent(body)}`;
   };
 
   if (!isAuthenticated) {

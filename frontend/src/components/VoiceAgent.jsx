@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { GoogleGenAI, Modality } from '@google/genai';
 import { Mic, PhoneOff, Activity } from 'lucide-react';
 import { base64ToUint8Array, createPcmBlob, decodeAudioData } from '../utils/audioUtils';
+import { generateId } from '../utils/helpers';
 
 const SYSTEM_INSTRUCTION = `
 You are MAYA, a warm, professional, and efficient dental receptionist.
@@ -62,10 +63,6 @@ export default function VoiceAgent({ onPatientDataCollected }) {
   const sessionRef = useRef(null);
   const nextStartTimeRef = useRef(0);
   const sourcesRef = useRef(new Set());
-
-  const generateId = () => {
-    return Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
-  };
 
   const ensureAudioContext = () => {
     if (!audioContextRef.current) {

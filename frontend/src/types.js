@@ -8,8 +8,10 @@
  * @property {string} location
  * @property {string} insuranceProvider
  * @property {string} reasonForCall
+ * @property {string} [appointmentTime] - Scheduled appointment time
+ * @property {string} [appointmentDate] - Scheduled appointment date
  * @property {string} timestamp
- * @property {'new' | 'reviewed' | 'emailed'} status
+ * @property {'new' | 'reviewed' | 'emailed' | 'scheduled' | 'confirmed'} status
  */
 
 export const AppView = {

@@ -3,6 +3,7 @@ import { GoogleGenAI, Modality } from '@google/genai';
 import { Mic, PhoneOff, Activity, Zap, Eye, EyeOff, Clock, MapPin } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { base64ToUint8Array, createPcmBlob, decodeAudioData } from '../utils/audioUtils';
+import { generateId } from '../utils/helpers';
 import { formatAvailabilityForAI, checkTimeAvailability, LOCATIONS } from '../data/availability';
 import { formatInsuranceListForAI } from '../data/insuranceProviders';
 
@@ -76,6 +77,11 @@ const saveAppointmentTool = {
     }
 };
 
+/**
+ * Voice-based scheduling assistant using Gemini Live API
+ * @param {Object} props
+ * @param {(data: import('../types').PatientData) => void} props.onPatientDataCollected - Callback when patient data is collected
+ */
 export default function VoiceAgentLite({ onPatientDataCollected }) {
     const { theme } = useTheme();
 
@@ -104,8 +110,6 @@ export default function VoiceAgentLite({ onPatientDataCollected }) {
     useEffect(() => {
         transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [transcript]);
-
-    const generateId = () => Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
 
     // Parse basic markdown (bold and italic) to React elements
     const parseMarkdown = (text) => {
