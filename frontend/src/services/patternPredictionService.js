@@ -305,17 +305,17 @@ export const PatternPredictionService = {
     generateProfessionalInsights(predictions, peakTimes, dailyDist, dentalMetrics) {
         const insights = [];
 
-        // Chair Utilization Insight
+        // Total Appointments Insight
         insights.push({
-            category: 'Operations',
-            title: 'Chair Utilization Rate',
-            value: `${dentalMetrics.chairUtilization}%`,
-            description: dentalMetrics.chairUtilization >= 80
-                ? 'Excellent capacity management. Consider expanding hours or adding operatories.'
-                : dentalMetrics.chairUtilization >= 60
-                    ? 'Good utilization with room for growth. Focus on filling mid-day slots.'
-                    : 'Significant opportunity to increase patient volume and revenue.',
-            status: dentalMetrics.chairUtilization >= 80 ? 'positive' : dentalMetrics.chairUtilization >= 60 ? 'neutral' : 'attention',
+            category: 'Volume',
+            title: 'Total Appointments',
+            value: `${dentalMetrics.totalAppointments}`,
+            description: dentalMetrics.totalAppointments >= 50
+                ? 'Strong appointment volume. Continue monitoring trends for growth opportunities.'
+                : dentalMetrics.totalAppointments >= 20
+                    ? 'Moderate volume with room for expansion. Focus on patient retention and referrals.'
+                    : 'Building your patient base. Consider outreach and marketing initiatives.',
+            status: dentalMetrics.totalAppointments >= 50 ? 'positive' : dentalMetrics.totalAppointments >= 20 ? 'neutral' : 'attention',
             icon: 'activity'
         });
 
@@ -356,15 +356,24 @@ export const PatternPredictionService = {
             icon: 'users'
         });
 
-        // Revenue Opportunity
-        if (dentalMetrics.estimatedRevenueOpportunity > 0) {
+        // Top Appointment Type
+        const appointmentTypes = dentalMetrics.appointmentsByType || {};
+        const topType = Object.entries(appointmentTypes).sort((a, b) => b[1] - a[1])[0];
+        if (topType && topType[1] > 0) {
+            const typeLabels = {
+                cleaning: 'Cleanings',
+                checkup: 'Check-ups',
+                emergency: 'Emergency',
+                consultation: 'Consultations',
+                other: 'Other'
+            };
             insights.push({
-                category: 'Revenue',
-                title: 'Monthly Opportunity',
-                value: `$${dentalMetrics.estimatedRevenueOpportunity.toLocaleString()}`,
-                description: 'Estimated additional revenue potential from filling currently unused appointment slots.',
-                status: 'attention',
-                icon: 'dollar'
+                category: 'Services',
+                title: 'Top Appointment Type',
+                value: typeLabels[topType[0]] || topType[0],
+                description: `${typeLabels[topType[0]] || topType[0]} are your most common appointments. Ensure resources are optimized for this service type.`,
+                status: 'neutral',
+                icon: 'activity'
             });
         }
 

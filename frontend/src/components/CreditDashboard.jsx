@@ -92,17 +92,17 @@ export default function CreditDashboard() {
     };
 
     return (
-        <div className="min-h-screen py-8 px-4" style={{ backgroundColor: theme.bgPrimary }}>
+        <div className="min-h-screen py-8 px-4 animate-fade-in" style={{ backgroundColor: theme.bgPrimary }}>
             <div className="max-w-5xl mx-auto">
                 {/* Header */}
-                <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center justify-between mb-6 animate-slide-down">
                     <div>
                         <h1 className="text-2xl font-semibold" style={{ color: theme.textPrimary }}>Credit Dashboard</h1>
                         <p className="text-sm" style={{ color: theme.textMuted }}>Track usage and manage your subscription</p>
                     </div>
                     <button
                         onClick={resetDemo}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs"
+                        className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-300 hover:scale-105 active:scale-95"
                         style={{ backgroundColor: `${theme.textPrimary}05`, color: theme.textMuted, border: `1px solid ${theme.border}` }}
                     >
                         <RefreshCw className="w-3 h-3" />
@@ -111,27 +111,29 @@ export default function CreditDashboard() {
                 </div>
 
                 {/* Message Banner */}
-                {message && (
-                    <div
-                        className="mb-6 p-3 rounded-lg text-sm flex items-center gap-2"
-                        style={{
-                            backgroundColor: message.type === 'success' ? theme.successBg : theme.errorBg,
-                            color: message.type === 'success' ? theme.success : theme.error
-                        }}
-                    >
-                        {message.type === 'success' ? <Check className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-                        {message.text}
-                    </div>
-                )}
+                <div className={`overflow-hidden transition-all duration-300 ${message ? 'max-h-20 opacity-100 mb-6' : 'max-h-0 opacity-0'}`}>
+                    {message && (
+                        <div
+                            className="p-3 rounded-xl text-sm flex items-center gap-2 animate-slide-up"
+                            style={{
+                                backgroundColor: message.type === 'success' ? theme.successBg : theme.errorBg,
+                                color: message.type === 'success' ? theme.success : theme.error
+                            }}
+                        >
+                            {message.type === 'success' ? <Check className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                            {message.text}
+                        </div>
+                    )}
+                </div>
 
                 {/* Current Plan & Credits */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 stagger-children">
                     {/* Current Plan */}
-                    <div className="rounded-xl border p-5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
+                    <div className="rounded-xl border p-5 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
                         <div className="flex items-center justify-between mb-3">
                             <span className="text-xs font-medium uppercase tracking-wide" style={{ color: theme.textMuted }}>Current Plan</span>
                             <span
-                                className="text-xs px-2 py-0.5 rounded"
+                                className="text-xs px-2 py-0.5 rounded-md"
                                 style={{ backgroundColor: `${theme.accentPrimary}15`, color: theme.accentPrimary }}
                             >
                                 {currentTier?.name}
@@ -143,15 +145,15 @@ export default function CreditDashboard() {
                         </p>
                         <button
                             onClick={() => setShowUpgradeModal(true)}
-                            className="mt-3 w-full py-2 rounded-lg text-sm font-medium"
-                            style={{ backgroundColor: theme.accentPrimary, color: theme.textInverse }}
+                            className="mt-3 w-full py-2.5 rounded-xl text-sm font-medium transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
+                            style={{ backgroundColor: theme.accentPrimary, color: theme.textInverse, boxShadow: `0 4px 12px ${theme.accentPrimary}40` }}
                         >
                             Upgrade Plan
                         </button>
                     </div>
 
                     {/* Credit Balance */}
-                    <div className="rounded-xl border p-5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
+                    <div className="rounded-xl border p-5 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
                         <div className="flex items-center justify-between mb-3">
                             <span className="text-xs font-medium uppercase tracking-wide" style={{ color: theme.textMuted }}>Credits</span>
                             <Coins className="w-4 h-4" style={{ color: theme.accentPrimary }} />
@@ -162,7 +164,7 @@ export default function CreditDashboard() {
                         <div className="flex items-center gap-2">
                             <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ backgroundColor: theme.border }}>
                                 <div
-                                    className="h-full rounded-full transition-all"
+                                    className="h-full rounded-full transition-all duration-500"
                                     style={{
                                         width: `${Math.min(creditPercentage, 100)}%`,
                                         backgroundColor: creditPercentage < 20 ? theme.error : creditPercentage < 50 ? theme.warning : theme.success
@@ -173,7 +175,7 @@ export default function CreditDashboard() {
                         </div>
                         <button
                             onClick={() => setShowBuyCreditsModal(true)}
-                            className="mt-3 w-full py-2 rounded-lg text-sm font-medium border"
+                            className="mt-3 w-full py-2.5 rounded-xl text-sm font-medium border transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]"
                             style={{ color: theme.textPrimary, borderColor: theme.border }}
                         >
                             Buy More Credits
@@ -181,7 +183,7 @@ export default function CreditDashboard() {
                     </div>
 
                     {/* Usage This Period */}
-                    <div className="rounded-xl border p-5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
+                    <div className="rounded-xl border p-5 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
                         <div className="flex items-center justify-between mb-3">
                             <span className="text-xs font-medium uppercase tracking-wide" style={{ color: theme.textMuted }}>Used This Period</span>
                             <TrendingUp className="w-4 h-4" style={{ color: theme.warning }} />
@@ -196,16 +198,16 @@ export default function CreditDashboard() {
                 </div>
 
                 {/* Simulate Actions */}
-                <div className="rounded-xl border p-5 mb-6" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
+                <div className="rounded-xl border p-5 mb-6 animate-slide-up" style={{ backgroundColor: theme.bgCard, borderColor: theme.border, animationDelay: '0.2s' }}>
                     <h3 className="text-sm font-semibold mb-4" style={{ color: theme.textPrimary }}>Simulate Credit Usage</h3>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                         <button
                             onClick={() => simulateAction('VOICE_CALL')}
                             disabled={processing || account?.credits < CREDIT_COSTS.VOICE_CALL}
-                            className="flex flex-col items-center gap-2 p-4 rounded-lg border transition-all disabled:opacity-50"
-                            style={{ borderColor: theme.border, backgroundColor: `${theme.textPrimary}02` }}
+                            className="group flex flex-col items-center gap-2 p-4 rounded-xl border transition-all duration-300 disabled:opacity-50 hover:scale-105 hover:-translate-y-0.5 active:scale-[0.98]"
+                            style={{ borderColor: theme.border, backgroundColor: `${theme.textPrimary}03` }}
                         >
-                            <Phone className="w-5 h-5" style={{ color: theme.accentPrimary }} />
+                            <Phone className="w-5 h-5 transition-transform duration-300 group-hover:scale-110" style={{ color: theme.accentPrimary }} />
                             <span className="text-xs font-medium" style={{ color: theme.textPrimary }}>Voice Call</span>
                             <span className="text-xs" style={{ color: theme.textMuted }}>3 credits</span>
                         </button>
@@ -213,10 +215,10 @@ export default function CreditDashboard() {
                         <button
                             onClick={() => simulateAction('CHAT_SESSION')}
                             disabled={processing || account?.credits < CREDIT_COSTS.CHAT_SESSION}
-                            className="flex flex-col items-center gap-2 p-4 rounded-lg border transition-all disabled:opacity-50"
-                            style={{ borderColor: theme.border, backgroundColor: `${theme.textPrimary}02` }}
+                            className="group flex flex-col items-center gap-2 p-4 rounded-xl border transition-all duration-300 disabled:opacity-50 hover:scale-105 hover:-translate-y-0.5 active:scale-[0.98]"
+                            style={{ borderColor: theme.border, backgroundColor: `${theme.textPrimary}03` }}
                         >
-                            <MessageSquare className="w-5 h-5" style={{ color: theme.accentPrimary }} />
+                            <MessageSquare className="w-5 h-5 transition-transform duration-300 group-hover:scale-110" style={{ color: theme.accentPrimary }} />
                             <span className="text-xs font-medium" style={{ color: theme.textPrimary }}>Chat Session</span>
                             <span className="text-xs" style={{ color: theme.textMuted }}>1 credit</span>
                         </button>
@@ -224,10 +226,10 @@ export default function CreditDashboard() {
                         <button
                             onClick={() => simulateAction('ANALYTICS_REFRESH')}
                             disabled={processing || account?.credits < CREDIT_COSTS.ANALYTICS_REFRESH}
-                            className="flex flex-col items-center gap-2 p-4 rounded-lg border transition-all disabled:opacity-50"
-                            style={{ borderColor: theme.border, backgroundColor: `${theme.textPrimary}02` }}
+                            className="group flex flex-col items-center gap-2 p-4 rounded-xl border transition-all duration-300 disabled:opacity-50 hover:scale-105 hover:-translate-y-0.5 active:scale-[0.98]"
+                            style={{ borderColor: theme.border, backgroundColor: `${theme.textPrimary}03` }}
                         >
-                            <BarChart3 className="w-5 h-5" style={{ color: theme.accentPrimary }} />
+                            <BarChart3 className="w-5 h-5 transition-transform duration-300 group-hover:scale-110" style={{ color: theme.accentPrimary }} />
                             <span className="text-xs font-medium" style={{ color: theme.textPrimary }}>Analytics</span>
                             <span className="text-xs" style={{ color: theme.textMuted }}>1 credit</span>
                         </button>
@@ -235,10 +237,10 @@ export default function CreditDashboard() {
                         <button
                             onClick={() => addCredits(50, 'bonus')}
                             disabled={processing}
-                            className="flex flex-col items-center gap-2 p-4 rounded-lg border transition-all disabled:opacity-50"
+                            className="group flex flex-col items-center gap-2 p-4 rounded-xl border transition-all duration-300 disabled:opacity-50 hover:scale-105 hover:-translate-y-0.5 active:scale-[0.98]"
                             style={{ borderColor: theme.border, backgroundColor: `${theme.successBg}` }}
                         >
-                            <Gift className="w-5 h-5" style={{ color: theme.success }} />
+                            <Gift className="w-5 h-5 transition-transform duration-300 group-hover:scale-110" style={{ color: theme.success }} />
                             <span className="text-xs font-medium" style={{ color: theme.textPrimary }}>Add 50 Free</span>
                             <span className="text-xs" style={{ color: theme.success }}>Demo bonus</span>
                         </button>
@@ -302,9 +304,9 @@ export default function CreditDashboard() {
 
                 {/* Upgrade Modal */}
                 {showUpgradeModal && (
-                    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-modal-backdrop">
                         <div
-                            className="w-full max-w-3xl rounded-2xl p-6 max-h-[90vh] overflow-y-auto"
+                            className="w-full max-w-3xl rounded-2xl p-6 max-h-[90vh] overflow-y-auto animate-modal-content"
                             style={{ backgroundColor: theme.bgCard }}
                         >
                             <div className="flex items-center justify-between mb-6">
@@ -373,9 +375,9 @@ export default function CreditDashboard() {
 
                 {/* Buy Credits Modal */}
                 {showBuyCreditsModal && (
-                    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-modal-backdrop">
                         <div
-                            className="w-full max-w-md rounded-2xl p-6"
+                            className="w-full max-w-md rounded-2xl p-6 animate-modal-content"
                             style={{ backgroundColor: theme.bgCard }}
                         >
                             <div className="flex items-center justify-between mb-6">

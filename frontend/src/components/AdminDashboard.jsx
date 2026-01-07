@@ -149,11 +149,11 @@ export default function AdminDashboard({ patients }) {
     };
 
     return (
-        <div className="min-h-screen p-6 transition-colors duration-300" style={{ backgroundColor: theme.bgPrimary }}>
+        <div className="min-h-screen p-6 transition-colors duration-300 animate-fade-in" style={{ backgroundColor: theme.bgPrimary }}>
             {/* Notification Toast */}
             {notification && (
                 <div
-                    className="fixed top-24 right-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-3 border"
+                    className="fixed top-24 right-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-3 border animate-notification-enter"
                     style={{
                         backgroundColor: notification.type === 'success' ? theme.successBg : theme.infoBg,
                         borderColor: notification.type === 'success' ? theme.success : theme.info
@@ -165,7 +165,7 @@ export default function AdminDashboard({ patients }) {
                         <Bell className="w-5 h-5" style={{ color: theme.info }} />
                     )}
                     <span style={{ color: theme.textPrimary }}>{notification.message}</span>
-                    <button onClick={() => setNotification(null)} className="ml-2" style={{ color: theme.textMuted }}>
+                    <button onClick={() => setNotification(null)} className="ml-2 transition-transform duration-200 hover:scale-110" style={{ color: theme.textMuted }}>
                         <X className="w-4 h-4" />
                     </button>
                 </div>
@@ -173,7 +173,7 @@ export default function AdminDashboard({ patients }) {
 
             <div className="max-w-7xl mx-auto">
                 {/* Header */}
-                <div className="mb-8 flex items-center justify-between">
+                <div className="mb-8 flex items-center justify-between animate-slide-down">
                     <div>
                         <h1 className="text-2xl font-semibold mb-1" style={{ color: theme.textPrimary }}>
                             Practice Management
@@ -185,7 +185,7 @@ export default function AdminDashboard({ patients }) {
                     <select
                         value={selectedLocation}
                         onChange={(e) => setSelectedLocation(e.target.value)}
-                        className="px-4 py-2 rounded-lg text-sm border focus:outline-none"
+                        className="px-4 py-2 rounded-xl text-sm border focus:outline-none transition-all duration-300 hover:scale-[1.02]"
                         style={{ backgroundColor: theme.bgInput, borderColor: theme.border, color: theme.textPrimary }}
                     >
                         <option value="Belle Mead Dental">Belle Mead Dental</option>
@@ -194,7 +194,7 @@ export default function AdminDashboard({ patients }) {
                 </div>
 
                 {/* Tabs */}
-                <div className="flex gap-1 mb-6 overflow-x-auto pb-2 border-b" style={{ borderColor: theme.border }}>
+                <div className="flex gap-1 mb-6 overflow-x-auto pb-2 border-b animate-slide-up" style={{ borderColor: theme.border }}>
                     {[
                         { id: 'overview', label: 'Overview', icon: BarChart3 },
                         { id: 'insights', label: 'Insights', icon: Target },
@@ -207,16 +207,16 @@ export default function AdminDashboard({ patients }) {
                         <button
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id)}
-                            className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium transition-colors whitespace-nowrap border-b-2 -mb-[2px]"
+                            className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium transition-all duration-300 whitespace-nowrap border-b-2 -mb-[2px] hover:scale-[1.02] active:scale-[0.98]"
                             style={{
                                 color: activeTab === tab.id ? theme.accentPrimary : theme.textSecondary,
                                 borderColor: activeTab === tab.id ? theme.accentPrimary : 'transparent'
                             }}
                         >
-                            <tab.icon className="w-4 h-4" />
+                            <tab.icon className={`w-4 h-4 transition-transform duration-300 ${activeTab === tab.id ? 'scale-110' : ''}`} />
                             {tab.label}
                             {tab.badge > 0 && (
-                                <span className="px-1.5 py-0.5 text-xs rounded-md" style={{ backgroundColor: theme.warningBg, color: theme.warning }}>
+                                <span className="px-1.5 py-0.5 text-xs rounded-md animate-pulse-soft" style={{ backgroundColor: theme.warningBg, color: theme.warning }}>
                                     {tab.badge}
                                 </span>
                             )}
@@ -226,9 +226,9 @@ export default function AdminDashboard({ patients }) {
 
                 {/* Overview Tab */}
                 {activeTab === 'overview' && (
-                    <div className="space-y-6">
+                    <div className="space-y-6 animate-fade-in">
                         {/* KPI Cards */}
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 stagger-children">
                             <MetricCard icon={AlertCircle} label="Pending Review" value={kpis.pending} theme={theme} status="warning" />
                             <MetricCard icon={CheckCircle} label="Confirmed" value={kpis.confirmed} theme={theme} status="success" />
                             <MetricCard icon={PhoneCall} label="This Week" value={kpis.callsThisWeek} theme={theme} status="info" />
@@ -237,16 +237,16 @@ export default function AdminDashboard({ patients }) {
 
                         {/* Quick Metrics */}
                         {patternAnalysis?.dentalMetrics && (
-                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                                <div className="rounded-xl border p-4" style={cardStyle}>
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 stagger-children">
+                                <div className="rounded-xl border p-4 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5" style={cardStyle}>
                                     <div className="flex items-center justify-between mb-2">
                                         <span className="text-xs font-medium uppercase tracking-wide" style={{ color: theme.textMuted }}>
-                                            Chair Utilization
+                                            New Patient Rate
                                         </span>
-                                        <Activity className="w-4 h-4" style={{ color: theme.accentPrimary }} />
+                                        <UserPlus className="w-4 h-4" style={{ color: theme.accentPrimary }} />
                                     </div>
                                     <p className="text-2xl font-semibold" style={{ color: theme.textPrimary }}>
-                                        {patternAnalysis.dentalMetrics.chairUtilization}%
+                                        {patternAnalysis.dentalMetrics.newPatientRate}%
                                     </p>
                                 </div>
                                 <div className="rounded-xl border p-4" style={cardStyle}>
@@ -274,12 +274,12 @@ export default function AdminDashboard({ patients }) {
                                 <div className="rounded-xl border p-4" style={cardStyle}>
                                     <div className="flex items-center justify-between mb-2">
                                         <span className="text-xs font-medium uppercase tracking-wide" style={{ color: theme.textMuted }}>
-                                            Revenue Opportunity
+                                            Peak Hour
                                         </span>
-                                        <DollarSign className="w-4 h-4" style={{ color: theme.warning }} />
+                                        <Clock className="w-4 h-4" style={{ color: theme.info }} />
                                     </div>
                                     <p className="text-2xl font-semibold" style={{ color: theme.textPrimary }}>
-                                        ${patternAnalysis.dentalMetrics.estimatedRevenueOpportunity?.toLocaleString() || 0}
+                                        {patternAnalysis.peakTimes?.peakHour || 'N/A'}
                                     </p>
                                 </div>
                             </div>

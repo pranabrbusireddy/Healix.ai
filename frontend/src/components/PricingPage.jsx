@@ -56,12 +56,12 @@ export default function PricingPage({ setView }) {
     const tiers = Object.values(SUBSCRIPTION_TIERS).filter(t => t.id !== 'free_trial');
 
     return (
-        <div className="min-h-screen py-12 px-4" style={{ backgroundColor: theme.bgPrimary }}>
+        <div className="min-h-screen py-12 px-4 animate-fade-in" style={{ backgroundColor: theme.bgPrimary }}>
             <div className="max-w-6xl mx-auto">
                 {/* Header */}
-                <div className="text-center mb-10">
+                <div className="text-center mb-10 animate-slide-down">
                     <span
-                        className="inline-block px-3 py-1 text-xs font-medium rounded-full mb-4"
+                        className="inline-block px-3 py-1.5 text-xs font-medium rounded-full mb-4 transition-transform duration-300 hover:scale-105"
                         style={{ backgroundColor: `${theme.accentPrimary}15`, color: theme.accentPrimary }}
                     >
                         Credit-Based Pricing
@@ -76,15 +76,15 @@ export default function PricingPage({ setView }) {
 
                 {/* Credit Explanation */}
                 <div
-                    className="rounded-xl border p-5 mb-8"
+                    className="rounded-xl border p-5 mb-8 animate-slide-up"
                     style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
                 >
                     <h3 className="text-sm font-semibold mb-4" style={{ color: theme.textPrimary }}>
                         How Credits Work
                     </h3>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                        <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: `${theme.accentPrimary}15` }}>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 stagger-children">
+                        <div className="flex items-center gap-3 p-2 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}03` }}>
+                            <div className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-300 hover:scale-110" style={{ backgroundColor: `${theme.accentPrimary}15` }}>
                                 <Phone className="w-4 h-4" style={{ color: theme.accentPrimary }} />
                             </div>
                             <div>
@@ -92,8 +92,8 @@ export default function PricingPage({ setView }) {
                                 <p className="text-xs" style={{ color: theme.textMuted }}>3 credits</p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: `${theme.accentPrimary}15` }}>
+                        <div className="flex items-center gap-3 p-2 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}03` }}>
+                            <div className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-300 hover:scale-110" style={{ backgroundColor: `${theme.accentPrimary}15` }}>
                                 <MessageSquare className="w-4 h-4" style={{ color: theme.accentPrimary }} />
                             </div>
                             <div>
@@ -101,8 +101,8 @@ export default function PricingPage({ setView }) {
                                 <p className="text-xs" style={{ color: theme.textMuted }}>1 credit</p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: `${theme.accentPrimary}15` }}>
+                        <div className="flex items-center gap-3 p-2 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}03` }}>
+                            <div className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-300 hover:scale-110" style={{ backgroundColor: `${theme.accentPrimary}15` }}>
                                 <BarChart3 className="w-4 h-4" style={{ color: theme.accentPrimary }} />
                             </div>
                             <div>
@@ -110,8 +110,8 @@ export default function PricingPage({ setView }) {
                                 <p className="text-xs" style={{ color: theme.textMuted }}>1 credit</p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: theme.successBg }}>
+                        <div className="flex items-center gap-3 p-2 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}03` }}>
+                            <div className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-300 hover:scale-110" style={{ backgroundColor: theme.successBg }}>
                                 <Calendar className="w-4 h-4" style={{ color: theme.success }} />
                             </div>
                             <div>
@@ -124,23 +124,24 @@ export default function PricingPage({ setView }) {
 
                 {/* Pricing Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">
-                    {tiers.map((tier) => {
+                    {tiers.map((tier, idx) => {
                         const Icon = tier.id === 'starter' ? Zap : tier.id === 'professional' ? Building2 : Crown;
                         const isCurrentTier = account?.tier === tier.id;
 
                         return (
                             <div
                                 key={tier.id}
-                                className={`relative rounded-2xl border p-5 ${tier.popular ? 'scale-[1.02]' : ''}`}
+                                className={`relative rounded-2xl border p-5 transition-all duration-300 hover:-translate-y-1 animate-slide-up ${tier.popular ? 'scale-[1.02] hover:scale-[1.03]' : 'hover:scale-[1.01]'}`}
                                 style={{
                                     backgroundColor: theme.bgCard,
                                     borderColor: tier.popular ? theme.accentPrimary : theme.border,
-                                    boxShadow: tier.popular ? `0 8px 40px ${theme.accentPrimary}15` : 'none'
+                                    boxShadow: tier.popular ? `0 8px 40px ${theme.accentPrimary}15` : 'none',
+                                    animationDelay: `${idx * 100}ms`
                                 }}
                             >
                                 {tier.popular && (
                                     <div
-                                        className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 text-xs font-medium rounded-full"
+                                        className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 text-xs font-medium rounded-full animate-bounce-subtle"
                                         style={{ backgroundColor: theme.accentPrimary, color: theme.textInverse }}
                                     >
                                         Best Value
@@ -149,7 +150,7 @@ export default function PricingPage({ setView }) {
 
                                 <div className="flex items-center gap-3 mb-4">
                                     <div
-                                        className="w-10 h-10 rounded-lg flex items-center justify-center"
+                                        className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-300 hover:scale-110"
                                         style={{ backgroundColor: `${theme.accentPrimary}15` }}
                                     >
                                         <Icon className="w-5 h-5" style={{ color: theme.accentPrimary }} />
@@ -179,11 +180,12 @@ export default function PricingPage({ setView }) {
                                 </p>
 
                                 <button
-                                    className="w-full py-2.5 rounded-lg font-medium text-sm mb-4"
+                                    className="w-full py-2.5 rounded-xl font-medium text-sm mb-4 transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
                                     style={{
                                         backgroundColor: tier.popular ? theme.accentPrimary : 'transparent',
                                         color: tier.popular ? theme.textInverse : theme.textPrimary,
-                                        border: tier.popular ? 'none' : `1px solid ${theme.border}`
+                                        border: tier.popular ? 'none' : `1px solid ${theme.border}`,
+                                        boxShadow: tier.popular ? `0 4px 12px ${theme.accentPrimary}40` : 'none'
                                     }}
                                 >
                                     {isCurrentTier ? 'Current Plan' : 'Start Free Trial'}
@@ -191,7 +193,7 @@ export default function PricingPage({ setView }) {
 
                                 <div className="space-y-2">
                                     {tier.features.slice(0, 8).map((f, i) => (
-                                        <div key={i} className="flex items-center gap-2">
+                                        <div key={i} className="flex items-center gap-2 p-1.5 rounded-lg transition-all duration-200 hover:scale-[1.02]" style={{ backgroundColor: `${theme.textPrimary}02` }}>
                                             <Check className="w-3.5 h-3.5 flex-shrink-0" style={{ color: theme.success }} />
                                             <span className="text-xs" style={{ color: theme.textSecondary }}>{f}</span>
                                         </div>
@@ -204,11 +206,13 @@ export default function PricingPage({ setView }) {
 
                 {/* Enterprise Only Features */}
                 <div
-                    className="rounded-2xl border p-6 mb-10"
-                    style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
+                    className="rounded-2xl border p-6 mb-10 animate-slide-up"
+                    style={{ backgroundColor: theme.bgCard, borderColor: theme.border, animationDelay: '0.3s' }}
                 >
                     <div className="flex items-center gap-2 mb-4">
-                        <Crown className="w-5 h-5" style={{ color: theme.accentPrimary }} />
+                        <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${theme.accentPrimary}15` }}>
+                            <Crown className="w-5 h-5" style={{ color: theme.accentPrimary }} />
+                        </div>
                         <h3 className="text-lg font-semibold" style={{ color: theme.textPrimary }}>
                             Enterprise Exclusive Features
                         </h3>
@@ -220,16 +224,20 @@ export default function PricingPage({ setView }) {
                         {ENTERPRISE_EXCLUSIVE.map((feature, i) => {
                             const FeatureIcon = feature.icon;
                             return (
-                                <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ backgroundColor: `${theme.textPrimary}03` }}>
+                                <div
+                                    key={i}
+                                    className="flex items-start gap-3 p-4 rounded-xl transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
+                                    style={{ backgroundColor: `${theme.textPrimary}03` }}
+                                >
                                     <div
-                                        className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+                                        className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform duration-300 hover:scale-110"
                                         style={{ backgroundColor: `${theme.accentPrimary}15` }}
                                     >
-                                        <FeatureIcon className="w-4 h-4" style={{ color: theme.accentPrimary }} />
+                                        <FeatureIcon className="w-5 h-5" style={{ color: theme.accentPrimary }} />
                                     </div>
                                     <div>
                                         <p className="text-sm font-medium" style={{ color: theme.textPrimary }}>{feature.title}</p>
-                                        <p className="text-xs" style={{ color: theme.textMuted }}>{feature.description}</p>
+                                        <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>{feature.description}</p>
                                     </div>
                                 </div>
                             );
@@ -241,17 +249,19 @@ export default function PricingPage({ setView }) {
                 <div className="text-center mb-6">
                     <button
                         onClick={() => setShowComparison(!showComparison)}
-                        className="text-sm font-medium underline"
-                        style={{ color: theme.accentPrimary }}
+                        className="text-sm font-medium px-4 py-2 rounded-lg transition-all duration-300 hover:scale-105 active:scale-95"
+                        style={{ color: theme.accentPrimary, backgroundColor: `${theme.accentPrimary}10` }}
                     >
                         {showComparison ? 'Hide' : 'Show'} Competitor Comparison
                     </button>
                 </div>
 
                 {/* Competitor Comparison Table */}
-                {showComparison && (
+                <div
+                    className={`overflow-hidden transition-all duration-500 ${showComparison ? 'max-h-[1000px] opacity-100 mb-10' : 'max-h-0 opacity-0'}`}
+                >
                     <div
-                        className="rounded-2xl border p-5 mb-10 overflow-x-auto"
+                        className="rounded-2xl border p-5 overflow-x-auto animate-fade-in-scale"
                         style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
                     >
                         <h3 className="text-sm font-semibold mb-4" style={{ color: theme.textPrimary }}>
@@ -307,23 +317,23 @@ export default function PricingPage({ setView }) {
                             * Based on typical market pricing and feature availability as of 2024
                         </p>
                     </div>
-                )}
+                </div>
 
                 {/* Add-on Credit Packs */}
-                <div className="mb-10">
+                <div className="mb-10 animate-slide-up" style={{ animationDelay: '0.4s' }}>
                     <h3 className="text-lg font-semibold mb-4 text-center" style={{ color: theme.textPrimary }}>
                         Need More Credits?
                     </h3>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-2xl mx-auto">
-                        {CREDIT_PACKS.map((pack) => (
+                        {CREDIT_PACKS.map((pack, idx) => (
                             <div
                                 key={pack.id}
-                                className="rounded-xl border p-4 text-center"
+                                className="rounded-xl border p-5 text-center transition-all duration-300 hover:scale-105 hover:-translate-y-1"
                                 style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
                             >
-                                <p className="text-2xl font-bold" style={{ color: theme.textPrimary }}>{pack.credits}</p>
+                                <p className="text-3xl font-bold" style={{ color: theme.textPrimary }}>{pack.credits}</p>
                                 <p className="text-xs mb-2" style={{ color: theme.textMuted }}>credits</p>
-                                <p className="text-lg font-semibold" style={{ color: theme.accentPrimary }}>${pack.price}</p>
+                                <p className="text-xl font-semibold" style={{ color: theme.accentPrimary }}>${pack.price}</p>
                                 <p className="text-xs" style={{ color: theme.textMuted }}>${pack.perCredit.toFixed(2)}/credit</p>
                             </div>
                         ))}
@@ -331,15 +341,15 @@ export default function PricingPage({ setView }) {
                 </div>
 
                 {/* Bottom CTA */}
-                <div className="text-center">
+                <div className="text-center animate-fade-in" style={{ animationDelay: '0.5s' }}>
                     <p className="text-sm mb-4" style={{ color: theme.textSecondary }}>
                         All plans include 14-day free trial with 100 credits. No credit card required.
                     </p>
-                    <div className="flex flex-wrap justify-center gap-6 text-xs" style={{ color: theme.textMuted }}>
-                        <span>HIPAA Compliant</span>
-                        <span>99.9% Uptime SLA</span>
-                        <span>Cancel Anytime</span>
-                        <span>Credits Never Expire</span>
+                    <div className="flex flex-wrap justify-center gap-4 text-xs" style={{ color: theme.textMuted }}>
+                        <span className="px-3 py-1.5 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}05` }}>HIPAA Compliant</span>
+                        <span className="px-3 py-1.5 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}05` }}>99.9% Uptime SLA</span>
+                        <span className="px-3 py-1.5 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}05` }}>Cancel Anytime</span>
+                        <span className="px-3 py-1.5 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}05` }}>Credits Never Expire</span>
                     </div>
                 </div>
             </div>

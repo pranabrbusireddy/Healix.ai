@@ -288,41 +288,51 @@ export default function ChatBot({ onPatientDataCollected }) {
 
     return (
         <div
-            className="flex flex-col h-[650px] w-full max-w-2xl mx-auto my-8 rounded-2xl border overflow-hidden"
+            className="flex flex-col h-[650px] w-full max-w-2xl mx-auto my-8 rounded-2xl border overflow-hidden animate-fade-in-scale"
             style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
         >
             {/* Header */}
             <div className="px-4 py-3 border-b flex items-center justify-between" style={{ backgroundColor: `${theme.textPrimary}03`, borderColor: theme.border }}>
                 <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: theme.accentPrimary }}>
-                        <Bot className="w-4 h-4" style={{ color: theme.textInverse }} />
+                    <div className="relative">
+                        <div className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-300 hover:scale-105" style={{ backgroundColor: theme.accentPrimary }}>
+                            <Bot className="w-5 h-5" style={{ color: theme.textInverse }} />
+                        </div>
+                        <span
+                            className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2"
+                            style={{ backgroundColor: theme.success, borderColor: theme.bgCard }}
+                        />
                     </div>
                     <div>
                         <span className="font-semibold" style={{ color: theme.textPrimary }}>Maya</span>
-                        <span className="text-xs ml-2" style={{ color: theme.textMuted }}>Chat Scheduling</span>
+                        <p className="text-xs" style={{ color: theme.textMuted }}>Chat Scheduling Assistant</p>
                     </div>
                 </div>
 
                 <button
                     onClick={() => setQuickMode(!quickMode)}
-                    className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all border"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-300 border active:scale-95"
                     style={{
                         backgroundColor: quickMode ? theme.warningBg : `${theme.textPrimary}05`,
                         color: quickMode ? theme.warning : theme.textSecondary,
                         borderColor: quickMode ? `${theme.warning}40` : theme.border
                     }}
                 >
-                    <Zap className="w-3 h-3" />
+                    <Zap className={`w-3 h-3 transition-transform duration-300 ${quickMode ? 'rotate-12' : ''}`} />
                     Quick Test
                 </button>
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
                 {messages.map((m, idx) => (
-                    <div key={idx} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                    <div
+                        key={idx}
+                        className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'} animate-slide-up`}
+                        style={{ animationDelay: `${Math.min(idx * 50, 200)}ms` }}
+                    >
                         <div
-                            className={`max-w-[80%] px-4 py-3 rounded-2xl text-sm leading-relaxed ${m.role === 'user' ? 'rounded-br-md' : 'rounded-bl-md border'}`}
+                            className={`max-w-[80%] px-4 py-3 rounded-2xl text-sm leading-relaxed transition-all duration-200 ${m.role === 'user' ? 'rounded-br-md hover:scale-[1.01]' : 'rounded-bl-md border hover:scale-[1.01]'}`}
                             style={{
                                 backgroundColor: m.role === 'user' ? theme.accentPrimary : `${theme.textPrimary}05`,
                                 color: m.role === 'user' ? theme.textInverse : theme.textPrimary,
@@ -335,9 +345,13 @@ export default function ChatBot({ onPatientDataCollected }) {
                 ))}
 
                 {loading && (
-                    <div className="flex justify-start">
-                        <div className="px-4 py-3 rounded-2xl rounded-bl-md border" style={{ backgroundColor: `${theme.textPrimary}05`, borderColor: theme.border }}>
-                            <Loader2 className="w-5 h-5 animate-spin" style={{ color: theme.accentPrimary }} />
+                    <div className="flex justify-start animate-fade-in">
+                        <div className="px-4 py-3 rounded-2xl rounded-bl-md border flex items-center gap-2" style={{ backgroundColor: `${theme.textPrimary}05`, borderColor: theme.border }}>
+                            <div className="flex gap-1">
+                                <span className="w-2 h-2 rounded-full animate-typing-dot" style={{ backgroundColor: theme.accentPrimary }} />
+                                <span className="w-2 h-2 rounded-full animate-typing-dot-2" style={{ backgroundColor: theme.accentPrimary }} />
+                                <span className="w-2 h-2 rounded-full animate-typing-dot-3" style={{ backgroundColor: theme.accentPrimary }} />
+                            </div>
                         </div>
                     </div>
                 )}
@@ -345,8 +359,11 @@ export default function ChatBot({ onPatientDataCollected }) {
             </div>
 
             {/* Quick test buttons */}
-            {quickMode && (
-                <div className="px-4 py-2 border-t flex flex-wrap gap-2" style={{ borderColor: theme.border }}>
+            <div
+                className={`overflow-hidden transition-all duration-300 border-t ${quickMode ? 'max-h-24 opacity-100' : 'max-h-0 opacity-0 border-transparent'}`}
+                style={{ borderColor: quickMode ? theme.border : 'transparent' }}
+            >
+                <div className="px-4 py-2 flex flex-wrap gap-2">
                     {quickMessages.map((msg, i) => (
                         <button
                             key={i}
@@ -355,14 +372,14 @@ export default function ChatBot({ onPatientDataCollected }) {
                                 setTimeout(() => handleSend(), 100);
                             }}
                             disabled={loading}
-                            className="px-3 py-1 text-xs rounded-full transition-all disabled:opacity-50"
-                            style={{ backgroundColor: `${theme.textPrimary}05`, color: theme.textSecondary }}
+                            className="px-3 py-1.5 text-xs rounded-lg transition-all duration-200 disabled:opacity-50 hover:scale-105 active:scale-95"
+                            style={{ backgroundColor: `${theme.textPrimary}08`, color: theme.textSecondary }}
                         >
                             {msg}
                         </button>
                     ))}
                 </div>
-            )}
+            </div>
 
             {/* Input */}
             <div className="p-4 border-t" style={{ backgroundColor: `${theme.textPrimary}02`, borderColor: theme.border }}>
@@ -373,7 +390,7 @@ export default function ChatBot({ onPatientDataCollected }) {
                         onChange={(e) => setInput(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && !loading && handleSend()}
                         placeholder="Type your message..."
-                        className="flex-1 px-4 py-3 rounded-xl focus:outline-none transition-all border"
+                        className="flex-1 px-4 py-3 rounded-xl focus:outline-none transition-all duration-300 border"
                         style={{
                             backgroundColor: theme.bgInput,
                             borderColor: theme.border,
@@ -384,10 +401,14 @@ export default function ChatBot({ onPatientDataCollected }) {
                     <button
                         onClick={handleSend}
                         disabled={loading || !input.trim()}
-                        className="p-3 rounded-xl disabled:opacity-50 transition-all"
-                        style={{ backgroundColor: theme.accentPrimary, color: theme.textInverse }}
+                        className="p-3 rounded-xl disabled:opacity-50 transition-all duration-300 hover:scale-105 active:scale-95 disabled:hover:scale-100"
+                        style={{
+                            backgroundColor: theme.accentPrimary,
+                            color: theme.textInverse,
+                            boxShadow: input.trim() ? `0 4px 12px ${theme.accentPrimary}40` : 'none'
+                        }}
                     >
-                        <Send className="w-5 h-5" />
+                        <Send className={`w-5 h-5 transition-transform duration-300 ${input.trim() ? 'translate-x-0' : '-translate-x-0.5'}`} />
                     </button>
                 </div>
             </div>

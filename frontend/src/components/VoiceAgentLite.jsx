@@ -459,35 +459,35 @@ export default function VoiceAgentLite({ onPatientDataCollected }) {
     };
 
     return (
-        <div className="flex flex-col lg:flex-row gap-6 h-full p-4 max-w-7xl mx-auto">
+        <div className="flex flex-col lg:flex-row gap-6 h-full p-4 max-w-7xl mx-auto animate-fade-in">
             {/* Left Panel - Voice Agent */}
             <div
-                className="flex-1 flex flex-col items-center justify-center rounded-2xl border p-8 min-h-[400px]"
+                className="flex-1 flex flex-col items-center justify-center rounded-2xl border p-8 min-h-[400px] animate-slide-up"
                 style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
             >
 
                 {/* Status Bar */}
-                <div className="flex items-center gap-4 mb-8 w-full justify-center">
+                <div className="flex items-center gap-3 mb-8 w-full justify-center flex-wrap">
                     <button
                         onClick={() => setTestMode(!testMode)}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all border"
+                        className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-300 border active:scale-95"
                         style={{
                             backgroundColor: testMode ? theme.warningBg : `${theme.textPrimary}05`,
                             color: testMode ? theme.warning : theme.textSecondary,
                             borderColor: testMode ? `${theme.warning}40` : theme.border
                         }}
                     >
-                        <Zap className="w-3 h-3" />
+                        <Zap className={`w-3 h-3 transition-transform duration-300 ${testMode ? 'rotate-12' : ''}`} />
                         {testMode ? '1.5x Speed' : 'Test Mode'}
                     </button>
 
                     <button
                         onClick={() => setShowTranscript(!showTranscript)}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all border"
+                        className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-300 border active:scale-95"
                         style={{
-                            backgroundColor: `${theme.textPrimary}05`,
-                            color: theme.textSecondary,
-                            borderColor: theme.border
+                            backgroundColor: showTranscript ? `${theme.accentPrimary}10` : `${theme.textPrimary}05`,
+                            color: showTranscript ? theme.accentPrimary : theme.textSecondary,
+                            borderColor: showTranscript ? `${theme.accentPrimary}30` : theme.border
                         }}
                     >
                         {showTranscript ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
@@ -495,7 +495,7 @@ export default function VoiceAgentLite({ onPatientDataCollected }) {
                     </button>
 
                     <div
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs"
+                        className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-300"
                         style={{
                             backgroundColor: status === 'connected' ? theme.successBg :
                                 status === 'connecting' ? theme.warningBg :
@@ -505,59 +505,85 @@ export default function VoiceAgentLite({ onPatientDataCollected }) {
                                     status === 'error' ? theme.error : theme.textMuted
                         }}
                     >
-                        <div
-                            className={`w-2 h-2 rounded-full ${status === 'connected' || status === 'connecting' ? 'animate-pulse' : ''}`}
-                            style={{
-                                backgroundColor: status === 'connected' ? theme.success :
-                                    status === 'connecting' ? theme.warning :
-                                        status === 'error' ? theme.error : theme.textMuted
-                            }}
-                        />
+                        <span className="relative flex h-2 w-2">
+                            {(status === 'connected' || status === 'connecting') && (
+                                <span
+                                    className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
+                                    style={{
+                                        backgroundColor: status === 'connected' ? theme.success : theme.warning
+                                    }}
+                                />
+                            )}
+                            <span
+                                className="relative inline-flex rounded-full h-2 w-2"
+                                style={{
+                                    backgroundColor: status === 'connected' ? theme.success :
+                                        status === 'connecting' ? theme.warning :
+                                            status === 'error' ? theme.error : theme.textMuted
+                                }}
+                            />
+                        </span>
                         {status === 'idle' ? 'Ready' : status.charAt(0).toUpperCase() + status.slice(1)}
                     </div>
                 </div>
 
                 {/* Voice Visualizer */}
                 <div className="relative mb-6">
+                    {/* Outer glow ring */}
                     <div
-                        className={`absolute inset-0 rounded-full blur-[60px] transition-all duration-75 ${isActive ? 'opacity-30' : 'opacity-0'}`}
-                        style={{ backgroundColor: theme.accentPrimary, transform: `scale(${1 + volume * 3})` }}
+                        className={`absolute inset-0 rounded-full transition-all duration-300 ${isActive ? 'opacity-20' : 'opacity-0'}`}
+                        style={{
+                            backgroundColor: theme.accentPrimary,
+                            transform: `scale(${1.2 + volume * 0.8})`,
+                            filter: 'blur(30px)'
+                        }}
                     />
 
+                    {/* Pulse ring when active */}
+                    {isActive && (
+                        <div
+                            className="absolute inset-0 rounded-full animate-pulse-ring"
+                            style={{
+                                border: `2px solid ${theme.accentPrimary}40`
+                            }}
+                        />
+                    )}
+
                     <div
-                        className="relative w-32 h-32 rounded-full flex items-center justify-center border-2 transition-all duration-100"
+                        className="relative w-36 h-36 rounded-full flex items-center justify-center border-2 transition-all duration-150"
                         style={{
                             backgroundColor: isActive ? `${theme.accentPrimary}10` : theme.bgInput,
                             borderColor: isActive ? `${theme.accentPrimary}50` : theme.border,
-                            transform: `scale(${1 + volume * 0.2})`
+                            transform: `scale(${1 + volume * 0.15})`,
+                            boxShadow: isActive ? `0 0 40px ${theme.accentPrimary}30` : 'none'
                         }}
                     >
                         {status === 'connecting' ? (
-                            <Activity className="w-10 h-10 animate-pulse" style={{ color: theme.accentPrimary }} />
+                            <Activity className="w-12 h-12 animate-pulse" style={{ color: theme.accentPrimary }} />
                         ) : isActive ? (
-                            <div className="flex items-end justify-center gap-1 h-12">
+                            <div className="flex items-end justify-center gap-1.5 h-14">
                                 {[...Array(5)].map((_, i) => (
                                     <div
                                         key={i}
-                                        className="w-1.5 rounded-full transition-all duration-75"
+                                        className="w-2 rounded-full transition-all duration-75"
                                         style={{
                                             backgroundColor: theme.accentPrimary,
-                                            height: `${12 + volume * 40 + Math.sin(Date.now() / 100 + i) * 8}px`,
+                                            height: `${14 + volume * 45 + Math.sin(Date.now() / 100 + i * 0.8) * 10}px`,
                                         }}
                                     />
                                 ))}
                             </div>
                         ) : (
-                            <Mic className="w-10 h-10" style={{ color: theme.textMuted }} />
+                            <Mic className="w-12 h-12 transition-all duration-300" style={{ color: theme.textMuted }} />
                         )}
                     </div>
                 </div>
 
                 {/* Title */}
-                <h2 className="text-2xl font-semibold mb-2" style={{ color: theme.textPrimary }}>
+                <h2 className="text-2xl font-semibold mb-2 transition-all duration-300" style={{ color: theme.textPrimary }}>
                     {isActive ? 'Maya is listening...' : 'Voice Scheduling'}
                 </h2>
-                <p className="text-sm text-center mb-6 max-w-xs" style={{ color: theme.textSecondary }}>
+                <p className="text-sm text-center mb-6 max-w-xs transition-all duration-300" style={{ color: theme.textSecondary }}>
                     {isActive ? 'Speak naturally to schedule your appointment' : 'AI-powered dental appointment scheduling'}
                 </p>
 
@@ -565,86 +591,93 @@ export default function VoiceAgentLite({ onPatientDataCollected }) {
                 {!isActive ? (
                     <button
                         onClick={startSession}
-                        className="flex items-center gap-2 px-6 py-3 font-medium rounded-lg transition-all"
-                        style={{ backgroundColor: theme.accentPrimary, color: theme.textInverse }}
+                        className="group flex items-center gap-2 px-8 py-3.5 font-medium rounded-xl transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
+                        style={{
+                            backgroundColor: theme.accentPrimary,
+                            color: theme.textInverse,
+                            boxShadow: `0 4px 20px ${theme.accentPrimary}40`
+                        }}
                     >
-                        <Mic className="w-5 h-5" />
+                        <Mic className="w-5 h-5 transition-transform duration-300 group-hover:scale-110" />
                         Start Call
                     </button>
                 ) : (
                     <button
                         onClick={endSession}
-                        className="flex items-center gap-2 px-6 py-3 font-medium rounded-lg border transition-all"
+                        className="group flex items-center gap-2 px-8 py-3.5 font-medium rounded-xl border transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
                         style={{ backgroundColor: theme.errorBg, color: theme.error, borderColor: `${theme.error}40` }}
                     >
-                        <PhoneOff className="w-5 h-5" />
+                        <PhoneOff className="w-5 h-5 transition-transform duration-300 group-hover:rotate-12" />
                         End Call
                     </button>
                 )}
 
                 {/* Quick Info */}
                 <div className="flex gap-4 mt-8 text-xs" style={{ color: theme.textMuted }}>
-                    <div className="flex items-center gap-1">
-                        <MapPin className="w-3 h-3" />
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}05` }}>
+                        <MapPin className="w-3.5 h-3.5" style={{ color: theme.accentPrimary }} />
                         2 Locations
                     </div>
-                    <div className="flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}05` }}>
+                        <Clock className="w-3.5 h-3.5" style={{ color: theme.accentPrimary }} />
                         Live Scheduling
                     </div>
                 </div>
             </div>
 
             {/* Right Panel - Live Transcript */}
-            {showTranscript && (
-                <div
-                    className="w-full lg:w-96 rounded-2xl border flex flex-col max-h-[600px]"
-                    style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
-                >
-                    <div className="px-4 py-3 border-b flex items-center justify-between" style={{ borderColor: theme.border }}>
-                        <h3 className="text-sm font-semibold" style={{ color: theme.textPrimary }}>Live Transcript</h3>
-                        <span className="text-xs" style={{ color: theme.textMuted }}>{transcript.length} messages</span>
-                    </div>
-
-                    <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                        {transcript.length === 0 ? (
-                            <p className="text-sm text-center py-8" style={{ color: theme.textMuted }}>
-                                Transcript will appear here when you start a call...
-                            </p>
-                        ) : (
-                            transcript.map((msg) => (
-                                <div
-                                    key={msg.id}
-                                    className="text-sm"
-                                    style={{
-                                        color: msg.role === 'system' ? theme.textMuted :
-                                            msg.role === 'maya' ? theme.accentPrimary : theme.textPrimary
-                                    }}
-                                >
-                                    <span className="text-xs mr-2" style={{ color: theme.textMuted }}>{msg.timestamp}</span>
-                                    {msg.role === 'maya' && <span className="font-medium" style={{ color: theme.accentPrimary }}>Maya: </span>}
-                                    {msg.role === 'user' && <span className="font-medium" style={{ color: theme.info }}>You: </span>}
-                                    {parseMarkdown(msg.text)}
-                                </div>
-                            ))
-                        )}
-                        <div ref={transcriptEndRef} />
-                    </div>
-
-                    {/* Clear button */}
-                    {transcript.length > 0 && !isActive && (
-                        <div className="px-4 py-3 border-t" style={{ borderColor: theme.border }}>
-                            <button
-                                onClick={() => setTranscript([])}
-                                className="w-full text-xs transition-colors"
-                                style={{ color: theme.textSecondary }}
-                            >
-                                Clear Transcript
-                            </button>
-                        </div>
-                    )}
+            <div
+                className={`lg:w-96 rounded-2xl border flex flex-col max-h-[600px] transition-all duration-300 ${showTranscript ? 'w-full opacity-100 translate-x-0' : 'w-0 opacity-0 translate-x-8 overflow-hidden lg:hidden'}`}
+                style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
+            >
+                <div className="px-4 py-3 border-b flex items-center justify-between" style={{ borderColor: theme.border }}>
+                    <h3 className="text-sm font-semibold" style={{ color: theme.textPrimary }}>Live Transcript</h3>
+                    <span className="text-xs px-2 py-0.5 rounded-md" style={{ color: theme.textMuted, backgroundColor: `${theme.textPrimary}05` }}>
+                        {transcript.length} messages
+                    </span>
                 </div>
-            )}
+
+                <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                    {transcript.length === 0 ? (
+                        <p className="text-sm text-center py-8" style={{ color: theme.textMuted }}>
+                            Transcript will appear here when you start a call...
+                        </p>
+                    ) : (
+                        transcript.map((msg, idx) => (
+                            <div
+                                key={msg.id}
+                                className="text-sm animate-slide-up rounded-lg p-2 transition-all duration-200 hover:scale-[1.01]"
+                                style={{
+                                    color: msg.role === 'system' ? theme.textMuted :
+                                        msg.role === 'maya' ? theme.textPrimary : theme.textPrimary,
+                                    backgroundColor: msg.role === 'system' ? 'transparent' :
+                                        msg.role === 'maya' ? `${theme.accentPrimary}08` : `${theme.info}08`,
+                                    animationDelay: `${Math.min(idx * 30, 150)}ms`
+                                }}
+                            >
+                                <span className="text-xs mr-2" style={{ color: theme.textMuted }}>{msg.timestamp}</span>
+                                {msg.role === 'maya' && <span className="font-medium" style={{ color: theme.accentPrimary }}>Maya: </span>}
+                                {msg.role === 'user' && <span className="font-medium" style={{ color: theme.info }}>You: </span>}
+                                {parseMarkdown(msg.text)}
+                            </div>
+                        ))
+                    )}
+                    <div ref={transcriptEndRef} />
+                </div>
+
+                {/* Clear button */}
+                {transcript.length > 0 && !isActive && (
+                    <div className="px-4 py-3 border-t" style={{ borderColor: theme.border }}>
+                        <button
+                            onClick={() => setTranscript([])}
+                            className="w-full text-xs py-2 rounded-lg transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]"
+                            style={{ color: theme.textSecondary, backgroundColor: `${theme.textPrimary}05` }}
+                        >
+                            Clear Transcript
+                        </button>
+                    </div>
+                )}
+            </div>
         </div>
     );
 }

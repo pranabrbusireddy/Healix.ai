@@ -96,7 +96,7 @@ function AppContent() {
             <div className="absolute inset-0 pointer-events-none overflow-hidden">
               {/* Main grid layer */}
               <div
-                className="absolute inset-0"
+                className="absolute inset-0 animate-fade-in"
                 style={{
                   backgroundImage: `
                     linear-gradient(to right, ${theme.textMuted} 1px, transparent 1px),
@@ -140,20 +140,30 @@ function AppContent() {
             <div className="relative z-10 max-w-3xl text-center">
               {/* Status indicator */}
               <div
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full mb-8 text-xs font-medium tracking-wide uppercase"
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full mb-8 text-xs font-medium tracking-wide uppercase animate-slide-down"
                 style={{
                   backgroundColor: `${theme.accentPrimary}10`,
-                  color: theme.accentPrimary
+                  color: theme.accentPrimary,
+                  animationDelay: '0.1s'
                 }}
               >
-                <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ backgroundColor: theme.accentPrimary }} />
+                <span className="relative flex h-2 w-2">
+                  <span
+                    className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
+                    style={{ backgroundColor: theme.accentPrimary }}
+                  />
+                  <span
+                    className="relative inline-flex rounded-full h-2 w-2"
+                    style={{ backgroundColor: theme.accentPrimary }}
+                  />
+                </span>
                 AI-Powered Patient Scheduling
               </div>
 
               {/* Main heading */}
               <h1
-                className="text-3xl md:text-5xl font-semibold tracking-tight mb-4 leading-[1.1]"
-                style={{ color: theme.textPrimary }}
+                className="text-3xl md:text-5xl font-semibold tracking-tight mb-4 leading-[1.1] animate-slide-up"
+                style={{ color: theme.textPrimary, animationDelay: '0.2s' }}
               >
                 Never Miss a
                 <br />
@@ -163,67 +173,85 @@ function AppContent() {
               </h1>
 
               <p
-                className="text-sm mb-8 max-w-md mx-auto"
-                style={{ color: theme.textMuted }}
+                className="text-sm mb-8 max-w-md mx-auto animate-slide-up"
+                style={{ color: theme.textMuted, animationDelay: '0.3s' }}
               >
                 AI voice & chat scheduling, 24/7
               </p>
 
               {/* Value propositions */}
-              <div className="grid grid-cols-3 gap-4 mb-10 max-w-md mx-auto">
-                <div className="text-center">
+              <div className="grid grid-cols-3 gap-4 mb-10 max-w-md mx-auto stagger-children">
+                <div
+                  className="text-center p-3 rounded-xl transition-all duration-300 hover:scale-105"
+                  style={{ backgroundColor: `${theme.textPrimary}03` }}
+                >
                   <p className="text-2xl font-semibold" style={{ color: theme.textPrimary }}>24/7</p>
                   <p className="text-xs" style={{ color: theme.textMuted }}>Availability</p>
                 </div>
-                <div className="text-center border-x" style={{ borderColor: theme.border }}>
+                <div
+                  className="text-center p-3 rounded-xl border-x transition-all duration-300 hover:scale-105"
+                  style={{ borderColor: theme.border, backgroundColor: `${theme.textPrimary}03` }}
+                >
                   <p className="text-2xl font-semibold" style={{ color: theme.textPrimary }}>30s</p>
                   <p className="text-xs" style={{ color: theme.textMuted }}>Avg Booking</p>
                 </div>
-                <div className="text-center">
+                <div
+                  className="text-center p-3 rounded-xl transition-all duration-300 hover:scale-105"
+                  style={{ backgroundColor: `${theme.textPrimary}03` }}
+                >
                   <p className="text-2xl font-semibold" style={{ color: theme.textPrimary }}>98%</p>
                   <p className="text-xs" style={{ color: theme.textMuted }}>Accuracy</p>
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-3 justify-center items-center">
+              <div className="flex flex-col sm:flex-row gap-3 justify-center items-center animate-slide-up" style={{ animationDelay: '0.5s' }}>
                 <button
                   onClick={() => setCurrentView(AppView.VOICE_AGENT)}
-                  className="flex items-center gap-2 px-6 py-3 font-medium rounded-lg transition-all text-sm"
+                  className="group flex items-center gap-2 px-6 py-3 font-medium rounded-xl transition-all duration-300 text-sm hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
                   style={{
                     backgroundColor: theme.accentPrimary,
-                    color: theme.textInverse
+                    color: theme.textInverse,
+                    boxShadow: `0 4px 14px ${theme.accentPrimary}40`
                   }}
                 >
-                  <Mic className="w-4 h-4" />
+                  <Mic className="w-4 h-4 transition-transform group-hover:scale-110" />
                   Voice Scheduling
                 </button>
 
                 <button
                   onClick={() => setCurrentView(AppView.CHAT_BOT)}
-                  className="flex items-center gap-2 px-6 py-3 rounded-lg font-medium transition-all text-sm border"
+                  className="group flex items-center gap-2 px-6 py-3 rounded-xl font-medium transition-all duration-300 text-sm border hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
                   style={{
                     backgroundColor: 'transparent',
                     color: theme.textPrimary,
                     borderColor: theme.border
                   }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = theme.accentPrimary;
+                    e.currentTarget.style.backgroundColor = `${theme.accentPrimary}08`;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = theme.border;
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                  }}
                 >
-                  <MessageSquare className="w-4 h-4" />
+                  <MessageSquare className="w-4 h-4 transition-transform group-hover:scale-110" />
                   Chat Scheduling
                 </button>
               </div>
 
               {/* Features */}
-              <div className="mt-12 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs" style={{ color: theme.textMuted }}>
-                <span className="flex items-center gap-1.5">
-                  <Calendar className="w-3 h-3" style={{ color: theme.accentPrimary }} />
+              <div className="mt-12 flex flex-wrap justify-center gap-x-6 gap-y-3 text-xs animate-fade-in" style={{ color: theme.textMuted, animationDelay: '0.6s' }}>
+                <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}05` }}>
+                  <Calendar className="w-3.5 h-3.5" style={{ color: theme.accentPrimary }} />
                   Calendar Integration
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <MapPin className="w-3 h-3" style={{ color: theme.accentPrimary }} />
+                <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}05` }}>
+                  <MapPin className="w-3.5 h-3.5" style={{ color: theme.accentPrimary }} />
                   Multi-Location
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <Clock className="w-3 h-3" style={{ color: theme.accentPrimary }} />
+                <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}05` }}>
+                  <Clock className="w-3.5 h-3.5" style={{ color: theme.accentPrimary }} />
                   Real-Time Availability
                 </span>
               </div>
