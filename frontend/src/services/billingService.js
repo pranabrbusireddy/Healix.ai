@@ -306,30 +306,49 @@ export async function recordSubscription(userId, subscriptionData) {
  * Get credit usage history
  */
 export async function getCreditUsageHistory(userId, limitCount = 50) {
-    const usageQuery = query(
-        collection(db, COLLECTIONS.CREDIT_USAGE),
-        where('userId', '==', userId),
-        orderBy('timestamp', 'desc'),
-        limit(limitCount)
-    );
+    try {
+        const usageQuery = query(
+            collection(db, COLLECTIONS.CREDIT_USAGE),
+            where('userId', '==', userId),
+            orderBy('timestamp', 'desc'),
+            limit(limitCount)
+        );
 
-    const snapshot = await getDocs(usageQuery);
-    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const snapshot = await getDocs(usageQuery);
+        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    } catch (error) {
+        // If index doesn't exist yet, return empty array
+        // User should create index via Firebase console
+        if (error.code === 'failed-precondition') {
+            console.warn('Firebase index required for credit_usage. Create it at:', error.message.match(/https:\/\/[^\s]+/)?.[0]);
+            return [];
+        }
+        throw error;
+    }
 }
 
 /**
  * Get transaction history
  */
 export async function getTransactionHistory(userId, limitCount = 50) {
-    const txQuery = query(
-        collection(db, COLLECTIONS.TRANSACTIONS),
-        where('userId', '==', userId),
-        orderBy('timestamp', 'desc'),
-        limit(limitCount)
-    );
+    try {
+        const txQuery = query(
+            collection(db, COLLECTIONS.TRANSACTIONS),
+            where('userId', '==', userId),
+            orderBy('timestamp', 'desc'),
+            limit(limitCount)
+        );
 
-    const snapshot = await getDocs(txQuery);
-    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const snapshot = await getDocs(txQuery);
+        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    } catch (error) {
+        // If index doesn't exist yet, return empty array
+        if (error.code === 'failed-precondition') {
+            console.warn('Firebase index required for transactions. Create it at:', error.message.match(/https:\/\/[^\s]+/)?.[0]);
+            return [];
+        }
+        throw error;
+    }
 }
 
 /**
