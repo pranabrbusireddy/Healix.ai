@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Phone, MessageSquare, ShieldCheck, BarChart3, Sun, Moon, Coins, Menu, X, Tag } from 'lucide-react';
 import { AppView } from '../types';
 import { useTheme } from '../context/ThemeContext';
+import { useCredits } from '../context/CreditContext';
 
 export default function NavBar({ currentView, setView }) {
   const { theme, themeName, toggleTheme } = useTheme();
+  const { account, loading } = useCredits();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navItems = [
@@ -64,6 +66,22 @@ export default function NavBar({ currentView, setView }) {
 
           {/* Right Side */}
           <div className="flex items-center gap-2">
+            {/* Credit Indicator */}
+            {!loading && account && (
+              <button
+                onClick={() => handleNavClick(AppView.CREDITS)}
+                className="hidden md:flex items-center gap-2 px-3 py-2 rounded-xl transition-all duration-300 hover:scale-105 active:scale-95"
+                style={{
+                  backgroundColor: `${theme.accentPrimary}15`,
+                  color: theme.accentPrimary
+                }}
+                title="View your credits"
+              >
+                <Coins className="w-4 h-4" />
+                <span className="text-sm font-medium">{account.credits}</span>
+              </button>
+            )}
+
             {/* Theme Toggle */}
             <button
               onClick={toggleTheme}
@@ -135,6 +153,23 @@ export default function NavBar({ currentView, setView }) {
         style={{ backgroundColor: theme.bgPrimary }}
       >
         <div className="px-4 py-3 space-y-1 border-t" style={{ borderColor: theme.border }}>
+          {/* Mobile Credit Indicator */}
+          {!loading && account && (
+            <div
+              className="flex items-center justify-between px-4 py-3 rounded-xl mb-2"
+              style={{
+                backgroundColor: `${theme.accentPrimary}15`,
+                color: theme.accentPrimary
+              }}
+            >
+              <div className="flex items-center gap-2">
+                <Coins className="w-4 h-4" />
+                <span className="text-sm font-medium">Credits</span>
+              </div>
+              <span className="text-lg font-semibold">{account.credits}</span>
+            </div>
+          )}
+
           {[...navItems, ...rightNavItems].map((item, index) => (
             <button
               key={item.view}
