@@ -25,8 +25,8 @@ SCHEDULING FLOW:
 4. CHECK AVAILABILITY using checkAvailability tool.
 5. If unavailable: Offer alternatives (same location different time, OR same time at other location).
 6. Once time is confirmed, collect in order:
-   - First name (ask them to spell it)
-   - Last name (ask them to spell it)
+   - First name
+   - Last name
    - Phone number
    - Email (optional)
    - Insurance provider
