@@ -13,9 +13,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 try:
     from backend.agents.orchestrator import Orchestrator
     from backend.services.gemini_live_service import get_live_service
+    from backend.routes.stripe_routes import router as stripe_router
 except ImportError:
     from agents.orchestrator import Orchestrator
     from services.gemini_live_service import get_live_service
+    from routes.stripe_routes import router as stripe_router
 
 load_dotenv()
 
@@ -32,6 +34,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Include Stripe routes
+app.include_router(stripe_router)
 
 # Global orchestrator instance for single-user simulation
 orchestrator = Orchestrator()

@@ -5,3 +5,5 @@ pydantic
 python-dotenv
 requests
 google-genai
+stripe
+firebase-admin

@@ -3,21 +3,27 @@ import { useTheme } from '../context/ThemeContext';
 import { useCredits, SUBSCRIPTION_TIERS, CREDIT_PACKS, CREDIT_COSTS } from '../context/CreditContext';
 import {
     Coins, TrendingUp, Phone, MessageSquare, BarChart3,
-    CreditCard, Check, ChevronRight, RefreshCw, Zap,
-    Building2, Crown, Clock, AlertCircle, Gift
+    CreditCard, Check, RefreshCw, Calendar, Settings,
+    AlertCircle, Gift, ExternalLink, Loader2
 } from 'lucide-react';
 
 export default function CreditDashboard() {
     const { theme } = useTheme();
     const {
         account,
+        email,
         usageHistory,
         loading,
+        checkoutLoading,
         useCredits: consumeCredits,
         addCredits,
         upgradeTier,
+        purchaseSubscription,
+        purchaseCreditPack,
+        openCustomerPortal,
         resetDemo,
-        getCurrentTier
+        getCurrentTier,
+        checkTrialExpired
     } = useCredits();
 
     const [showUpgradeModal, setShowUpgradeModal] = useState(false);
@@ -28,13 +34,20 @@ export default function CreditDashboard() {
     if (loading) {
         return (
             <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: theme.bgPrimary }}>
-                <div className="animate-pulse" style={{ color: theme.textMuted }}>Loading account...</div>
+                <div className="flex items-center gap-3" style={{ color: theme.textMuted }}>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    Loading account...
+                </div>
             </div>
         );
     }
 
     const currentTier = getCurrentTier();
     const creditPercentage = account ? Math.round((account.credits / account.monthlyCredits) * 100) : 0;
+    const trialExpired = checkTrialExpired();
+    const daysUntilRenewal = account?.currentPeriodEnd
+        ? Math.ceil((new Date(account.currentPeriodEnd) - new Date()) / (1000 * 60 * 60 * 24))
+        : 0;
 
     // Simulate using credits
     const simulateAction = async (action) => {
@@ -53,43 +66,70 @@ export default function CreditDashboard() {
         setProcessing(false);
     };
 
-    // Simulate payment and upgrade
+    // Handle Stripe subscription upgrade
     const handleUpgrade = async (tierId) => {
         setProcessing(true);
         setMessage(null);
 
-        // Simulate payment processing delay
-        await new Promise(resolve => setTimeout(resolve, 1500));
+        try {
+            // Try Stripe checkout first
+            const result = await purchaseSubscription(tierId);
 
-        const result = upgradeTier(tierId);
-
-        if (result.success) {
-            setMessage({ type: 'success', text: `Successfully upgraded to ${tierId}! Credits added.` });
-            setShowUpgradeModal(false);
-        } else {
-            setMessage({ type: 'error', text: result.error });
+            if (!result.success) {
+                // Fallback to demo mode
+                const demoResult = await upgradeTier(tierId);
+                if (demoResult.success) {
+                    setMessage({ type: 'success', text: `Demo upgraded to ${tierId}! Credits added.` });
+                    setShowUpgradeModal(false);
+                } else {
+                    setMessage({ type: 'error', text: demoResult.error || 'Upgrade failed' });
+                }
+            }
+            // If Stripe succeeds, user will be redirected
+        } catch (err) {
+            setMessage({ type: 'error', text: 'Upgrade failed. Please try again.' });
         }
 
         setProcessing(false);
     };
 
-    // Simulate buying credit pack
+    // Handle Stripe credit pack purchase
     const handleBuyCredits = async (pack) => {
         setProcessing(true);
         setMessage(null);
 
-        // Simulate payment processing
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        try {
+            // Try Stripe checkout first
+            const result = await purchaseCreditPack(pack.id);
 
-        const result = addCredits(pack.credits, `pack_${pack.credits}`);
-
-        if (result.success) {
-            setMessage({ type: 'success', text: `Added ${pack.credits} credits to your account!` });
-            setShowBuyCreditsModal(false);
+            if (!result.success) {
+                // Fallback to demo mode
+                const demoResult = await addCredits(pack.credits, `pack_${pack.credits}`);
+                if (demoResult.success) {
+                    setMessage({ type: 'success', text: `Demo: Added ${pack.credits} credits!` });
+                    setShowBuyCreditsModal(false);
+                }
+            }
+            // If Stripe succeeds, user will be redirected
+        } catch (err) {
+            setMessage({ type: 'error', text: 'Purchase failed. Please try again.' });
         }
 
         setProcessing(false);
     };
+
+    // Handle customer portal
+    const handleManageSubscription = async () => {
+        setProcessing(true);
+        try {
+            await openCustomerPortal();
+        } catch (err) {
+            setMessage({ type: 'error', text: 'Could not open billing portal.' });
+        }
+        setProcessing(false);
+    };
+
+    const isLoading = processing || checkoutLoading;
 
     return (
         <div className="min-h-screen py-8 px-4 animate-fade-in" style={{ backgroundColor: theme.bgPrimary }}>
@@ -98,17 +138,57 @@ export default function CreditDashboard() {
                 <div className="flex items-center justify-between mb-6 animate-slide-down">
                     <div>
                         <h1 className="text-2xl font-semibold" style={{ color: theme.textPrimary }}>Credit Dashboard</h1>
-                        <p className="text-sm" style={{ color: theme.textMuted }}>Track usage and manage your subscription</p>
+                        <p className="text-sm" style={{ color: theme.textMuted }}>
+                            {email && email !== 'demo@mayadental.ai' ? email : 'Demo account'} - Track usage and manage your subscription
+                        </p>
                     </div>
-                    <button
-                        onClick={resetDemo}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-300 hover:scale-105 active:scale-95"
-                        style={{ backgroundColor: `${theme.textPrimary}05`, color: theme.textMuted, border: `1px solid ${theme.border}` }}
-                    >
-                        <RefreshCw className="w-3 h-3" />
-                        Reset Demo
-                    </button>
+                    <div className="flex gap-2">
+                        {account?.stripeSubscriptionId && (
+                            <button
+                                onClick={handleManageSubscription}
+                                disabled={isLoading}
+                                className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-300 hover:scale-105 active:scale-95 disabled:opacity-50"
+                                style={{ backgroundColor: `${theme.accentPrimary}15`, color: theme.accentPrimary }}
+                            >
+                                <Settings className="w-3 h-3" />
+                                Manage Billing
+                            </button>
+                        )}
+                        <button
+                            onClick={resetDemo}
+                            className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-300 hover:scale-105 active:scale-95"
+                            style={{ backgroundColor: `${theme.textPrimary}05`, color: theme.textMuted, border: `1px solid ${theme.border}` }}
+                        >
+                            <RefreshCw className="w-3 h-3" />
+                            Reset Demo
+                        </button>
+                    </div>
                 </div>
+
+                {/* Trial Expired Warning */}
+                {trialExpired && account?.tier === 'free_trial' && (
+                    <div
+                        className="mb-6 p-4 rounded-xl flex items-center gap-3 animate-slide-up"
+                        style={{ backgroundColor: theme.warningBg, border: `1px solid ${theme.warning}` }}
+                    >
+                        <AlertCircle className="w-5 h-5" style={{ color: theme.warning }} />
+                        <div className="flex-1">
+                            <p className="text-sm font-medium" style={{ color: theme.textPrimary }}>
+                                Your free trial has expired
+                            </p>
+                            <p className="text-xs" style={{ color: theme.textMuted }}>
+                                Upgrade now to continue using Maya AI
+                            </p>
+                        </div>
+                        <button
+                            onClick={() => setShowUpgradeModal(true)}
+                            className="px-4 py-2 rounded-lg text-sm font-medium transition-all hover:scale-105"
+                            style={{ backgroundColor: theme.accentPrimary, color: theme.textInverse }}
+                        >
+                            Upgrade Now
+                        </button>
+                    </div>
+                )}
 
                 {/* Message Banner */}
                 <div className={`overflow-hidden transition-all duration-300 ${message ? 'max-h-20 opacity-100 mb-6' : 'max-h-0 opacity-0'}`}>
@@ -122,12 +202,13 @@ export default function CreditDashboard() {
                         >
                             {message.type === 'success' ? <Check className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
                             {message.text}
+                            <button onClick={() => setMessage(null)} className="ml-auto">×</button>
                         </div>
                     )}
                 </div>
 
                 {/* Current Plan & Credits */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 stagger-children">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6 stagger-children">
                     {/* Current Plan */}
                     <div className="rounded-xl border p-5 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
                         <div className="flex items-center justify-between mb-3">
@@ -145,9 +226,11 @@ export default function CreditDashboard() {
                         </p>
                         <button
                             onClick={() => setShowUpgradeModal(true)}
-                            className="mt-3 w-full py-2.5 rounded-xl text-sm font-medium transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
+                            disabled={isLoading}
+                            className="mt-3 w-full py-2.5 rounded-xl text-sm font-medium transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2"
                             style={{ backgroundColor: theme.accentPrimary, color: theme.textInverse, boxShadow: `0 4px 12px ${theme.accentPrimary}40` }}
                         >
+                            {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
                             Upgrade Plan
                         </button>
                     </div>
@@ -175,7 +258,8 @@ export default function CreditDashboard() {
                         </div>
                         <button
                             onClick={() => setShowBuyCreditsModal(true)}
-                            className="mt-3 w-full py-2.5 rounded-xl text-sm font-medium border transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]"
+                            disabled={isLoading}
+                            className="mt-3 w-full py-2.5 rounded-xl text-sm font-medium border transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
                             style={{ color: theme.textPrimary, borderColor: theme.border }}
                         >
                             Buy More Credits
@@ -195,6 +279,22 @@ export default function CreditDashboard() {
                             of {account?.monthlyCredits?.toLocaleString() || 0} monthly credits
                         </p>
                     </div>
+
+                    {/* Next Renewal */}
+                    <div className="rounded-xl border p-5 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
+                        <div className="flex items-center justify-between mb-3">
+                            <span className="text-xs font-medium uppercase tracking-wide" style={{ color: theme.textMuted }}>
+                                {account?.tier === 'free_trial' ? 'Trial Ends' : 'Renews In'}
+                            </span>
+                            <Calendar className="w-4 h-4" style={{ color: theme.textMuted }} />
+                        </div>
+                        <p className="text-3xl font-bold mb-1" style={{ color: theme.textPrimary }}>
+                            {daysUntilRenewal}
+                        </p>
+                        <p className="text-xs" style={{ color: theme.textMuted }}>
+                            days
+                        </p>
+                    </div>
                 </div>
 
                 {/* Simulate Actions */}
@@ -203,7 +303,7 @@ export default function CreditDashboard() {
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                         <button
                             onClick={() => simulateAction('VOICE_CALL')}
-                            disabled={processing || account?.credits < CREDIT_COSTS.VOICE_CALL}
+                            disabled={isLoading || account?.credits < CREDIT_COSTS.VOICE_CALL}
                             className="group flex flex-col items-center gap-2 p-4 rounded-xl border transition-all duration-300 disabled:opacity-50 hover:scale-105 hover:-translate-y-0.5 active:scale-[0.98]"
                             style={{ borderColor: theme.border, backgroundColor: `${theme.textPrimary}03` }}
                         >
@@ -214,7 +314,7 @@ export default function CreditDashboard() {
 
                         <button
                             onClick={() => simulateAction('CHAT_SESSION')}
-                            disabled={processing || account?.credits < CREDIT_COSTS.CHAT_SESSION}
+                            disabled={isLoading || account?.credits < CREDIT_COSTS.CHAT_SESSION}
                             className="group flex flex-col items-center gap-2 p-4 rounded-xl border transition-all duration-300 disabled:opacity-50 hover:scale-105 hover:-translate-y-0.5 active:scale-[0.98]"
                             style={{ borderColor: theme.border, backgroundColor: `${theme.textPrimary}03` }}
                         >
@@ -225,7 +325,7 @@ export default function CreditDashboard() {
 
                         <button
                             onClick={() => simulateAction('ANALYTICS_REFRESH')}
-                            disabled={processing || account?.credits < CREDIT_COSTS.ANALYTICS_REFRESH}
+                            disabled={isLoading || account?.credits < CREDIT_COSTS.ANALYTICS_REFRESH}
                             className="group flex flex-col items-center gap-2 p-4 rounded-xl border transition-all duration-300 disabled:opacity-50 hover:scale-105 hover:-translate-y-0.5 active:scale-[0.98]"
                             style={{ borderColor: theme.border, backgroundColor: `${theme.textPrimary}03` }}
                         >
@@ -236,7 +336,7 @@ export default function CreditDashboard() {
 
                         <button
                             onClick={() => addCredits(50, 'bonus')}
-                            disabled={processing}
+                            disabled={isLoading}
                             className="group flex flex-col items-center gap-2 p-4 rounded-xl border transition-all duration-300 disabled:opacity-50 hover:scale-105 hover:-translate-y-0.5 active:scale-[0.98]"
                             style={{ borderColor: theme.border, backgroundColor: `${theme.successBg}` }}
                         >
@@ -248,7 +348,7 @@ export default function CreditDashboard() {
                 </div>
 
                 {/* Usage History */}
-                <div className="rounded-xl border p-5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
+                <div className="rounded-xl border p-5 animate-slide-up" style={{ backgroundColor: theme.bgCard, borderColor: theme.border, animationDelay: '0.3s' }}>
                     <h3 className="text-sm font-semibold mb-4" style={{ color: theme.textPrimary }}>Recent Activity</h3>
                     {usageHistory.length === 0 ? (
                         <p className="text-sm text-center py-6" style={{ color: theme.textMuted }}>
@@ -259,7 +359,7 @@ export default function CreditDashboard() {
                             {usageHistory.slice(0, 20).map((entry) => (
                                 <div
                                     key={entry.id}
-                                    className="flex items-center justify-between py-2 border-b"
+                                    className="flex items-center justify-between py-2 border-b transition-all hover:bg-opacity-50"
                                     style={{ borderColor: theme.border }}
                                 >
                                     <div className="flex items-center gap-3">
@@ -313,7 +413,7 @@ export default function CreditDashboard() {
                                 <h2 className="text-xl font-semibold" style={{ color: theme.textPrimary }}>Upgrade Your Plan</h2>
                                 <button
                                     onClick={() => setShowUpgradeModal(false)}
-                                    className="text-2xl leading-none"
+                                    className="text-2xl leading-none transition-transform hover:scale-110"
                                     style={{ color: theme.textMuted }}
                                 >×</button>
                             </div>
@@ -322,7 +422,7 @@ export default function CreditDashboard() {
                                 {Object.values(SUBSCRIPTION_TIERS).filter(t => t.id !== 'free_trial').map((tier) => (
                                     <div
                                         key={tier.id}
-                                        className={`rounded-xl border p-4 ${tier.popular ? 'ring-2' : ''}`}
+                                        className={`rounded-xl border p-4 transition-all hover:scale-[1.02] ${tier.popular ? 'ring-2' : ''}`}
                                         style={{
                                             borderColor: tier.popular ? theme.accentPrimary : theme.border,
                                             ringColor: tier.popular ? theme.accentPrimary : 'transparent'
@@ -333,7 +433,7 @@ export default function CreditDashboard() {
                                                 className="inline-block text-xs px-2 py-0.5 rounded mb-2"
                                                 style={{ backgroundColor: theme.accentPrimary, color: theme.textInverse }}
                                             >
-                                                Popular
+                                                Best Value
                                             </span>
                                         )}
                                         <h3 className="font-semibold" style={{ color: theme.textPrimary }}>{tier.name}</h3>
@@ -352,22 +452,31 @@ export default function CreditDashboard() {
                                         </ul>
                                         <button
                                             onClick={() => handleUpgrade(tier.id)}
-                                            disabled={processing || account?.tier === tier.id}
-                                            className="w-full py-2 rounded-lg text-sm font-medium disabled:opacity-50"
+                                            disabled={isLoading || account?.tier === tier.id}
+                                            className="w-full py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-all hover:scale-105 flex items-center justify-center gap-2"
                                             style={{
                                                 backgroundColor: tier.popular ? theme.accentPrimary : 'transparent',
                                                 color: tier.popular ? theme.textInverse : theme.textPrimary,
                                                 border: tier.popular ? 'none' : `1px solid ${theme.border}`
                                             }}
                                         >
-                                            {account?.tier === tier.id ? 'Current Plan' : processing ? 'Processing...' : 'Select Plan'}
+                                            {isLoading ? (
+                                                <Loader2 className="w-4 h-4 animate-spin" />
+                                            ) : account?.tier === tier.id ? (
+                                                'Current Plan'
+                                            ) : (
+                                                <>
+                                                    <CreditCard className="w-4 h-4" />
+                                                    Select Plan
+                                                </>
+                                            )}
                                         </button>
                                     </div>
                                 ))}
                             </div>
 
                             <p className="text-xs text-center mt-4" style={{ color: theme.textMuted }}>
-                                Simulated payment - no real charges will be made
+                                Secure checkout powered by Stripe. Demo mode available for testing.
                             </p>
                         </div>
                     </div>
@@ -384,7 +493,7 @@ export default function CreditDashboard() {
                                 <h2 className="text-xl font-semibold" style={{ color: theme.textPrimary }}>Buy Credit Pack</h2>
                                 <button
                                     onClick={() => setShowBuyCreditsModal(false)}
-                                    className="text-2xl leading-none"
+                                    className="text-2xl leading-none transition-transform hover:scale-110"
                                     style={{ color: theme.textMuted }}
                                 >×</button>
                             </div>
@@ -394,8 +503,8 @@ export default function CreditDashboard() {
                                     <button
                                         key={pack.id}
                                         onClick={() => handleBuyCredits(pack)}
-                                        disabled={processing}
-                                        className="w-full flex items-center justify-between p-4 rounded-xl border transition-all disabled:opacity-50"
+                                        disabled={isLoading}
+                                        className="w-full flex items-center justify-between p-4 rounded-xl border transition-all disabled:opacity-50 hover:scale-[1.02] hover:-translate-y-0.5"
                                         style={{ borderColor: theme.border }}
                                     >
                                         <div className="flex items-center gap-3">
@@ -410,13 +519,20 @@ export default function CreditDashboard() {
                                                 <p className="text-xs" style={{ color: theme.textMuted }}>${pack.perCredit.toFixed(2)} per credit</p>
                                             </div>
                                         </div>
-                                        <span className="text-lg font-bold" style={{ color: theme.accentPrimary }}>${pack.price}</span>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-lg font-bold" style={{ color: theme.accentPrimary }}>${pack.price}</span>
+                                            {isLoading ? (
+                                                <Loader2 className="w-4 h-4 animate-spin" style={{ color: theme.textMuted }} />
+                                            ) : (
+                                                <ExternalLink className="w-4 h-4" style={{ color: theme.textMuted }} />
+                                            )}
+                                        </div>
                                     </button>
                                 ))}
                             </div>
 
                             <p className="text-xs text-center mt-4" style={{ color: theme.textMuted }}>
-                                Simulated payment - credits will be added instantly
+                                Secure checkout powered by Stripe. Credits are added instantly.
                             </p>
                         </div>
                     </div>

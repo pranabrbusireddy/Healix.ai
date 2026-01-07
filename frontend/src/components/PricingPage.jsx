@@ -1,17 +1,17 @@
 import { useState } from 'react';
-import { Check, X, Zap, Building2, Crown, Phone, MessageSquare, BarChart3, Calendar, HelpCircle, Star, Shield, Sparkles } from 'lucide-react';
+import { Check, X, Zap, Building2, Crown, Phone, MessageSquare, BarChart3, Calendar, Star, Shield, Sparkles, Loader2, CreditCard, Mail } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useCredits, SUBSCRIPTION_TIERS, CREDIT_PACKS } from '../context/CreditContext';
-import { AppView } from '../types';
 
 /**
- * COMPETITIVE ADVANTAGES
- * 
- * Maya AI stands out from traditional dental scheduling solutions:
- * - 50-70% more affordable than legacy providers
- * - True conversational AI (voice + chat)
- * - Credit-based pricing (pay for use)
- * - Modern stack, fast iteration
+ * PRICING PAGE
+ *
+ * Features:
+ * - Subscription tier cards with Stripe checkout
+ * - Credit pack purchases
+ * - Competitor comparison table
+ * - Enterprise features showcase
+ * - Email capture for checkout
  */
 
 const COMPETITOR_COMPARISON = [
@@ -50,10 +50,81 @@ const ENTERPRISE_EXCLUSIVE = [
 
 export default function PricingPage({ setView }) {
     const { theme } = useTheme();
-    const { account } = useCredits();
+    const {
+        account,
+        email,
+        setUserEmail,
+        purchaseSubscription,
+        purchaseCreditPack,
+        upgradeTier,
+        checkoutLoading
+    } = useCredits();
+
     const [showComparison, setShowComparison] = useState(false);
+    const [showEmailModal, setShowEmailModal] = useState(false);
+    const [pendingPurchase, setPendingPurchase] = useState(null);
+    const [emailInput, setEmailInput] = useState(email || '');
+    const [processing, setProcessing] = useState(false);
+    const [error, setError] = useState('');
 
     const tiers = Object.values(SUBSCRIPTION_TIERS).filter(t => t.id !== 'free_trial');
+
+    const handlePurchaseClick = (type, id) => {
+        // Check if email is set
+        if (!email || email === 'demo@mayadental.ai') {
+            setPendingPurchase({ type, id });
+            setShowEmailModal(true);
+            return;
+        }
+
+        // Proceed with purchase
+        processPurchase(type, id);
+    };
+
+    const processPurchase = async (type, id) => {
+        setProcessing(true);
+        setError('');
+
+        try {
+            if (type === 'subscription') {
+                // Use Stripe checkout for real payments
+                const result = await purchaseSubscription(id);
+                if (!result.success) {
+                    // Fallback to demo upgrade if Stripe fails
+                    console.warn('Stripe checkout failed, using demo upgrade');
+                    await upgradeTier(id);
+                }
+            } else if (type === 'credits') {
+                const result = await purchaseCreditPack(id);
+                if (!result.success) {
+                    // Show error
+                    setError(result.error || 'Purchase failed');
+                }
+            }
+        } catch (err) {
+            console.error('Purchase error:', err);
+            setError('Failed to process purchase. Please try again.');
+        } finally {
+            setProcessing(false);
+        }
+    };
+
+    const handleEmailSubmit = () => {
+        if (!emailInput || !emailInput.includes('@')) {
+            setError('Please enter a valid email address');
+            return;
+        }
+
+        setUserEmail(emailInput);
+        setShowEmailModal(false);
+
+        if (pendingPurchase) {
+            processPurchase(pendingPurchase.type, pendingPurchase.id);
+            setPendingPurchase(null);
+        }
+    };
+
+    const isLoading = processing || checkoutLoading;
 
     return (
         <div className="min-h-screen py-12 px-4 animate-fade-in" style={{ backgroundColor: theme.bgPrimary }}>
@@ -73,6 +144,22 @@ export default function PricingPage({ setView }) {
                         Simple, transparent pricing. 50-70% more affordable than traditional dental scheduling solutions.
                     </p>
                 </div>
+
+                {/* Error Display */}
+                {error && (
+                    <div
+                        className="max-w-md mx-auto mb-6 p-4 rounded-xl text-center"
+                        style={{ backgroundColor: theme.errorBg, color: theme.error }}
+                    >
+                        {error}
+                        <button
+                            onClick={() => setError('')}
+                            className="ml-2 underline"
+                        >
+                            Dismiss
+                        </button>
+                    </div>
+                )}
 
                 {/* Credit Explanation */}
                 <div
@@ -180,7 +267,9 @@ export default function PricingPage({ setView }) {
                                 </p>
 
                                 <button
-                                    className="w-full py-2.5 rounded-xl font-medium text-sm mb-4 transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
+                                    onClick={() => !isCurrentTier && !isLoading && handlePurchaseClick('subscription', tier.id)}
+                                    disabled={isCurrentTier || isLoading}
+                                    className="w-full py-2.5 rounded-xl font-medium text-sm mb-4 transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                     style={{
                                         backgroundColor: tier.popular ? theme.accentPrimary : 'transparent',
                                         color: tier.popular ? theme.textInverse : theme.textPrimary,
@@ -188,7 +277,16 @@ export default function PricingPage({ setView }) {
                                         boxShadow: tier.popular ? `0 4px 12px ${theme.accentPrimary}40` : 'none'
                                     }}
                                 >
-                                    {isCurrentTier ? 'Current Plan' : 'Start Free Trial'}
+                                    {isLoading ? (
+                                        <Loader2 className="w-4 h-4 animate-spin" />
+                                    ) : isCurrentTier ? (
+                                        'Current Plan'
+                                    ) : (
+                                        <>
+                                            <CreditCard className="w-4 h-4" />
+                                            Subscribe Now
+                                        </>
+                                    )}
                                 </button>
 
                                 <div className="space-y-2">
@@ -314,7 +412,7 @@ export default function PricingPage({ setView }) {
                             </tbody>
                         </table>
                         <p className="text-xs mt-4" style={{ color: theme.textMuted }}>
-                            * Based on typical market pricing and feature availability as of 2024
+                            * Based on typical market pricing and feature availability. Competitors include Viva AI, Dentina AI, and similar solutions.
                         </p>
                     </div>
                 </div>
@@ -325,7 +423,7 @@ export default function PricingPage({ setView }) {
                         Need More Credits?
                     </h3>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-2xl mx-auto">
-                        {CREDIT_PACKS.map((pack, idx) => (
+                        {CREDIT_PACKS.map((pack) => (
                             <div
                                 key={pack.id}
                                 className="rounded-xl border p-5 text-center transition-all duration-300 hover:scale-105 hover:-translate-y-1"
@@ -334,7 +432,25 @@ export default function PricingPage({ setView }) {
                                 <p className="text-3xl font-bold" style={{ color: theme.textPrimary }}>{pack.credits}</p>
                                 <p className="text-xs mb-2" style={{ color: theme.textMuted }}>credits</p>
                                 <p className="text-xl font-semibold" style={{ color: theme.accentPrimary }}>${pack.price}</p>
-                                <p className="text-xs" style={{ color: theme.textMuted }}>${pack.perCredit.toFixed(2)}/credit</p>
+                                <p className="text-xs mb-4" style={{ color: theme.textMuted }}>${pack.perCredit.toFixed(2)}/credit</p>
+                                <button
+                                    onClick={() => handlePurchaseClick('credits', pack.id)}
+                                    disabled={isLoading}
+                                    className="w-full py-2 rounded-lg text-sm font-medium transition-all duration-300 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                    style={{
+                                        backgroundColor: `${theme.accentPrimary}15`,
+                                        color: theme.accentPrimary
+                                    }}
+                                >
+                                    {isLoading ? (
+                                        <Loader2 className="w-4 h-4 animate-spin" />
+                                    ) : (
+                                        <>
+                                            <CreditCard className="w-4 h-4" />
+                                            Buy Now
+                                        </>
+                                    )}
+                                </button>
                             </div>
                         ))}
                     </div>
@@ -343,7 +459,7 @@ export default function PricingPage({ setView }) {
                 {/* Bottom CTA */}
                 <div className="text-center animate-fade-in" style={{ animationDelay: '0.5s' }}>
                     <p className="text-sm mb-4" style={{ color: theme.textSecondary }}>
-                        All plans include 14-day free trial with 100 credits. No credit card required.
+                        All plans include 14-day free trial with 100 credits. No credit card required to start.
                     </p>
                     <div className="flex flex-wrap justify-center gap-4 text-xs" style={{ color: theme.textMuted }}>
                         <span className="px-3 py-1.5 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}05` }}>HIPAA Compliant</span>
@@ -353,6 +469,82 @@ export default function PricingPage({ setView }) {
                     </div>
                 </div>
             </div>
+
+            {/* Email Modal */}
+            {showEmailModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
+                    <div
+                        className="w-full max-w-md rounded-2xl p-6 animate-fade-in-scale"
+                        style={{ backgroundColor: theme.bgCard }}
+                    >
+                        <div className="flex items-center gap-3 mb-4">
+                            <div
+                                className="w-12 h-12 rounded-xl flex items-center justify-center"
+                                style={{ backgroundColor: `${theme.accentPrimary}15` }}
+                            >
+                                <Mail className="w-6 h-6" style={{ color: theme.accentPrimary }} />
+                            </div>
+                            <div>
+                                <h3 className="text-lg font-semibold" style={{ color: theme.textPrimary }}>
+                                    Enter Your Email
+                                </h3>
+                                <p className="text-xs" style={{ color: theme.textMuted }}>
+                                    Required for checkout and account management
+                                </p>
+                            </div>
+                        </div>
+
+                        <input
+                            type="email"
+                            value={emailInput}
+                            onChange={(e) => setEmailInput(e.target.value)}
+                            placeholder="you@example.com"
+                            className="w-full px-4 py-3 rounded-xl mb-4 outline-none transition-all duration-300 focus:ring-2"
+                            style={{
+                                backgroundColor: theme.bgPrimary,
+                                color: theme.textPrimary,
+                                border: `1px solid ${theme.border}`,
+                                '--tw-ring-color': theme.accentPrimary
+                            }}
+                            onKeyDown={(e) => e.key === 'Enter' && handleEmailSubmit()}
+                        />
+
+                        {error && (
+                            <p className="text-xs mb-4" style={{ color: theme.error }}>
+                                {error}
+                            </p>
+                        )}
+
+                        <div className="flex gap-3">
+                            <button
+                                onClick={() => {
+                                    setShowEmailModal(false);
+                                    setPendingPurchase(null);
+                                    setError('');
+                                }}
+                                className="flex-1 py-2.5 rounded-xl font-medium text-sm transition-all duration-300 hover:scale-105"
+                                style={{
+                                    backgroundColor: 'transparent',
+                                    color: theme.textSecondary,
+                                    border: `1px solid ${theme.border}`
+                                }}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleEmailSubmit}
+                                className="flex-1 py-2.5 rounded-xl font-medium text-sm transition-all duration-300 hover:scale-105"
+                                style={{
+                                    backgroundColor: theme.accentPrimary,
+                                    color: theme.textInverse
+                                }}
+                            >
+                                Continue
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
