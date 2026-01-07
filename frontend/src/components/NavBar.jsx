@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Phone, MessageSquare, ShieldCheck, BarChart3, Sun, Moon, Coins, Menu, X } from 'lucide-react';
+import { Phone, MessageSquare, ShieldCheck, BarChart3, Sun, Moon, Coins, Menu, X, Tag } from 'lucide-react';
 import { AppView } from '../types';
 import { useTheme } from '../context/ThemeContext';
 
@@ -10,7 +10,7 @@ export default function NavBar({ currentView, setView }) {
   const navItems = [
     { view: AppView.VOICE_AGENT, icon: Phone, label: 'Voice Agent' },
     { view: AppView.CHAT_BOT, icon: MessageSquare, label: 'Chat Assistant' },
-    { view: AppView.PRICING, icon: null, label: 'Pricing' },
+    { view: AppView.PRICING, icon: Tag, label: 'Pricing' },
     { view: AppView.CREDITS, icon: Coins, label: 'Credits' },
   ];
 
