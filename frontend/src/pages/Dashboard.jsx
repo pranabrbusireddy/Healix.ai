@@ -87,42 +87,42 @@ export default function Dashboard() {
             {/* Stats Grid */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div className="glass-panel p-6 relative overflow-hidden group animate-fade-in-up" style={{ animationDelay: '0.1s' }}>
-                    <div className="absolute right-0 top-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                        <Calendar size={100} className="text-gray-900 dark:text-gray-100" />
+                    <div className="absolute -right-3 -bottom-3 opacity-[0.08] group-hover:opacity-[0.12] transition-opacity pointer-events-none">
+                        <Calendar size={56} className="text-gray-900 dark:text-gray-100" />
                     </div>
-                    <div className="flex items-center gap-3 mb-2">
-                        <div className="p-2 bg-indigo-500/20 rounded-lg text-primary">
-                            <Calendar size={20} />
+                    <div className="flex items-center gap-2 mb-2">
+                        <div className="p-2 bg-indigo-500/20 rounded-lg text-primary flex-shrink-0">
+                            <Calendar size={18} />
                         </div>
-                        <span className="text-gray-500 dark:text-gray-400 font-medium">Total Appointments</span>
+                        <span className="text-gray-500 dark:text-gray-400 font-medium text-sm">Total Appointments</span>
                     </div>
-                    <h2 className="text-4xl font-bold mt-2 text-gray-900 dark:text-white">{stats.total}</h2>
+                    <h2 className="text-3xl font-bold mt-2 text-gray-900 dark:text-white">{stats.total}</h2>
                 </div>
 
                 <div className="glass-panel p-6 relative overflow-hidden group animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
-                    <div className="absolute right-0 top-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                        <Clock size={100} className="text-gray-900 dark:text-gray-100" />
+                    <div className="absolute -right-3 -bottom-3 opacity-[0.08] group-hover:opacity-[0.12] transition-opacity pointer-events-none">
+                        <Clock size={56} className="text-gray-900 dark:text-gray-100" />
                     </div>
-                    <div className="flex items-center gap-3 mb-2">
-                        <div className="p-2 bg-yellow-500/20 rounded-lg text-yellow-400">
-                            <Clock size={20} />
+                    <div className="flex items-center gap-2 mb-2">
+                        <div className="p-2 bg-yellow-500/20 rounded-lg text-yellow-400 flex-shrink-0">
+                            <Clock size={18} />
                         </div>
-                        <span className="text-gray-500 dark:text-gray-400 font-medium">Pending</span>
+                        <span className="text-gray-500 dark:text-gray-400 font-medium text-sm">Pending</span>
                     </div>
-                    <h2 className="text-4xl font-bold mt-2 text-gray-900 dark:text-white">{stats.pending}</h2>
+                    <h2 className="text-3xl font-bold mt-2 text-gray-900 dark:text-white">{stats.pending}</h2>
                 </div>
 
                 <div className="glass-panel p-6 relative overflow-hidden group animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
-                    <div className="absolute right-0 top-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                        <Users size={100} className="text-gray-900 dark:text-gray-100" />
+                    <div className="absolute -right-3 -bottom-3 opacity-[0.08] group-hover:opacity-[0.12] transition-opacity pointer-events-none">
+                        <Users size={56} className="text-gray-900 dark:text-gray-100" />
                     </div>
-                    <div className="flex items-center gap-3 mb-2">
-                        <div className="p-2 bg-emerald-500/20 rounded-lg text-emerald-400">
-                            <Users size={20} />
+                    <div className="flex items-center gap-2 mb-2">
+                        <div className="p-2 bg-emerald-500/20 rounded-lg text-emerald-400 flex-shrink-0">
+                            <Users size={18} />
                         </div>
-                        <span className="text-gray-500 dark:text-gray-400 font-medium">Confirmed</span>
+                        <span className="text-gray-500 dark:text-gray-400 font-medium text-sm">Confirmed</span>
                     </div>
-                    <h2 className="text-4xl font-bold mt-2 text-gray-900 dark:text-white">{stats.confirmed}</h2>
+                    <h2 className="text-3xl font-bold mt-2 text-gray-900 dark:text-white">{stats.confirmed}</h2>
                 </div>
             </div>
 
@@ -148,7 +148,7 @@ export default function Dashboard() {
                 <div className="flex-1 overflow-y-auto p-4 space-y-4">
                     {loading && (
                         <div className="text-center py-12 text-gray-500">
-                            <Clock size={48} className="opacity-20 mx-auto mb-4 animate-spin" />
+                            <Clock size={32} className="opacity-30 mx-auto mb-4 animate-spin" />
                             <p>Loading appointments...</p>
                         </div>
                     )}
@@ -157,7 +157,7 @@ export default function Dashboard() {
 
                     {!loading && filteredAppointments.length === 0 && !error ? (
                         <div className="text-center py-12 text-gray-500 flex flex-col items-center gap-3">
-                            <Calendar size={48} className="opacity-20" />
+                            <Calendar size={32} className="opacity-30" />
                             <p>No appointments found.</p>
                         </div>
                     ) : (
