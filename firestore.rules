@@ -3,48 +3,196 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Billing accounts - users can read/write their own
-    match /billing_accounts/{userId} {
-      allow read, write: if true; // For demo - should be: if request.auth != null && request.auth.uid == userId;
+    // ============================================
+    // HELPER FUNCTIONS
+    // ============================================
+
+    // Check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
     }
 
-    // Subscriptions - users can read their own
-    match /subscriptions/{userId} {
-      allow read: if true; // For demo - should be: if request.auth != null && request.auth.uid == userId;
-      allow write: if true; // Backend only in production
+    // Get current user's data from users collection
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    // Transactions - users can read their own
-    match /transactions/{transactionId} {
-      allow read: if true; // For demo - should check userId field
-      allow write: if true; // Backend only in production
+    // Check if user is a developer admin
+    function isDeveloperAdmin() {
+      return isAuthenticated() && getUserData().role == 'developer_admin';
     }
 
-    // Credit usage - users can read their own, backend writes
-    match /credit_usage/{usageId} {
-      allow read: if true; // For demo - should check userId field
-      allow write: if true; // Backend only in production
+    // Check if user is a clinic admin for specific clinic
+    function isClinicAdmin(clinicId) {
+      return isAuthenticated() &&
+             getUserData().role == 'clinic_admin' &&
+             getUserData().clinicId == clinicId;
     }
 
-    // Invoices - users can read their own
-    match /invoices/{invoiceId} {
-      allow read: if true; // For demo - should check userId field
-      allow write: if true; // Backend only in production
+    // Check if user can access data for specific clinic
+    function canAccessClinic(clinicId) {
+      return isDeveloperAdmin() || isClinicAdmin(clinicId);
     }
 
-    // Patient data (existing)
+    // Check if user is active
+    function isActiveUser() {
+      return isAuthenticated() && getUserData().active == true;
+    }
+
+    // ============================================
+    // CLINIC COLLECTIONS
+    // ============================================
+
+    // Clinics - read by authenticated users, write by developer admin only
+    match /clinics/{clinicId} {
+      allow read: if isAuthenticated() && isActiveUser();
+      allow write: if isDeveloperAdmin();
+    }
+
+    // ============================================
+    // USER MANAGEMENT
+    // ============================================
+
+    // Users - read own profile, developer admin can manage all
+    match /users/{userId} {
+      allow read: if isAuthenticated() &&
+                     (request.auth.uid == userId || isDeveloperAdmin());
+      allow create: if isDeveloperAdmin();
+      allow update: if isDeveloperAdmin() ||
+                       (request.auth.uid == userId &&
+                        request.resource.data.role == resource.data.role); // Can't change own role
+      allow delete: if isDeveloperAdmin();
+    }
+
+    // ============================================
+    // PATIENT DATA - CLINIC ISOLATED
+    // ============================================
+
+    // Patient inquiries (NEW - replaces appointment booking)
+    match /patient_inquiries/{inquiryId} {
+      allow read: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow create: if isActiveUser() && canAccessClinic(request.resource.data.clinicId);
+      allow update: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow delete: if isDeveloperAdmin();
+    }
+
+    // Patients (existing collection - now with clinic isolation)
     match /patients/{patientId} {
-      allow read, write: if true;
+      allow read: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow create: if isActiveUser() && canAccessClinic(request.resource.data.clinicId);
+      allow update: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow delete: if isDeveloperAdmin();
     }
 
-    // Appointments (existing)
+    // Appointments (existing - may be deprecated but keeping with clinic isolation)
     match /appointments/{appointmentId} {
-      allow read, write: if true;
+      allow read: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow create: if isActiveUser() && canAccessClinic(request.resource.data.clinicId);
+      allow update: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow delete: if isDeveloperAdmin();
     }
 
-    // Time slots (existing)
-    match /timeSlots/{slotId} {
-      allow read, write: if true;
+    // ============================================
+    // LOGGING & TRACKING - CLINIC ISOLATED
+    // ============================================
+
+    // Call logs
+    match /call_logs/{logId} {
+      allow read: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow create: if isActiveUser() && canAccessClinic(request.resource.data.clinicId);
+      allow update, delete: if isDeveloperAdmin();
     }
+
+    // Chat logs
+    match /chat_logs/{logId} {
+      allow read: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow create: if isActiveUser() && canAccessClinic(request.resource.data.clinicId);
+      allow update, delete: if isDeveloperAdmin();
+    }
+
+    // Email logs
+    match /email_logs/{logId} {
+      allow read: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow create: if isActiveUser() && canAccessClinic(request.resource.data.clinicId);
+      allow update, delete: if isDeveloperAdmin();
+    }
+
+    // Security logs - developer admin only
+    match /security_logs/{logId} {
+      allow read: if isDeveloperAdmin();
+      allow write: if true; // Backend writes these
+    }
+
+    // Database logs - developer admin only
+    match /database_logs/{logId} {
+      allow read: if isDeveloperAdmin();
+      allow write: if true; // Backend writes these
+    }
+
+    // ============================================
+    // VOICE AGENT CONFIGURATION
+    // ============================================
+
+    // Voice flow configs - read by authenticated, write by developer admin
+    match /voice_flow_configs/{clinicId} {
+      allow read: if isActiveUser() && canAccessClinic(clinicId);
+      allow write: if isDeveloperAdmin();
+    }
+
+    // ============================================
+    // BILLING & SUBSCRIPTIONS - CLINIC ISOLATED
+    // ============================================
+
+    // Billing accounts - clinic isolated
+    match /billing_accounts/{accountId} {
+      allow read: if isActiveUser() &&
+                     (canAccessClinic(resource.data.clinicId) || request.auth.uid == accountId);
+      allow write: if isDeveloperAdmin();
+    }
+
+    // Subscriptions - clinic isolated
+    match /subscriptions/{subscriptionId} {
+      allow read: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow write: if isDeveloperAdmin();
+    }
+
+    // Transactions - clinic isolated
+    match /transactions/{transactionId} {
+      allow read: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow write: if isDeveloperAdmin();
+    }
+
+    // Credit usage - clinic isolated
+    match /credit_usage/{usageId} {
+      allow read: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow write: if isDeveloperAdmin();
+    }
+
+    // Invoices - clinic isolated
+    match /invoices/{invoiceId} {
+      allow read: if isActiveUser() && canAccessClinic(resource.data.clinicId);
+      allow write: if isDeveloperAdmin();
+    }
+
+    // ============================================
+    // SYSTEM COLLECTIONS
+    // ============================================
+
+    // Time slots (may be deprecated, but keeping for now)
+    match /timeSlots/{slotId} {
+      allow read: if isActiveUser();
+      allow write: if isDeveloperAdmin();
+    }
+
+    // System metrics - developer admin only
+    match /system_metrics/{metricId} {
+      allow read: if isDeveloperAdmin();
+      allow write: if true; // Backend writes these
+    }
+
+    // ============================================
+    // CATCH-ALL (DENY BY DEFAULT)
+    // ============================================
+    // Any collections not explicitly defined above are denied by default
   }
 }

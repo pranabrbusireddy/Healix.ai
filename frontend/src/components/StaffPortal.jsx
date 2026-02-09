@@ -53,7 +53,7 @@ export default function StaffPortal({ patients }) {
                 className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 flex items-center justify-center"
                 style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
               >
-                <Lock className="w-2.5 h-2.5" style={{ color: theme.textMuted }} />
+                <Lock className="w-2.5 h-2.5" style={{ color: theme.textPrimaryMuted }} />
               </span>
             </div>
           </div>
@@ -61,7 +61,7 @@ export default function StaffPortal({ patients }) {
           <h2 className="text-2xl font-semibold text-center mb-2" style={{ color: theme.textPrimary }}>
             Staff Portal
           </h2>
-          <p className="text-center text-sm mb-6" style={{ color: theme.textSecondary }}>
+          <p className="text-center text-sm mb-6" style={{ color: theme.textPrimarySecondary }}>
             Authorized personnel only. Enter your credentials to continue.
           </p>
 
@@ -79,7 +79,7 @@ export default function StaffPortal({ patients }) {
                   color: theme.textPrimary
                 }}
               />
-              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: theme.textMuted }} />
+              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: theme.textPrimaryMuted }} />
             </div>
 
             <div
@@ -96,7 +96,7 @@ export default function StaffPortal({ patients }) {
               className="w-full py-3.5 rounded-xl font-medium transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:opacity-50 disabled:hover:translate-y-0"
               style={{
                 backgroundColor: theme.accentPrimary,
-                color: theme.textInverse,
+                color: theme.textPrimaryInverse,
                 boxShadow: password ? `0 4px 14px ${theme.accentPrimary}40` : 'none'
               }}
             >
@@ -126,7 +126,7 @@ export default function StaffPortal({ patients }) {
         <div className="flex items-center justify-between mb-8 animate-slide-down">
           <div>
             <h1 className="text-2xl font-semibold mb-1" style={{ color: theme.textPrimary }}>Patient Records</h1>
-            <p className="text-sm" style={{ color: theme.textSecondary }}>
+            <p className="text-sm" style={{ color: theme.textPrimarySecondary }}>
               Review and manage collected patient information
             </p>
           </div>
@@ -135,7 +135,7 @@ export default function StaffPortal({ patients }) {
             className="group flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
             style={{
               backgroundColor: theme.accentPrimary,
-              color: theme.textInverse,
+              color: theme.textPrimaryInverse,
               boxShadow: `0 4px 14px ${theme.accentPrimary}40`
             }}
           >
@@ -148,21 +148,21 @@ export default function StaffPortal({ patients }) {
         <div className="grid grid-cols-3 gap-4 mb-6 stagger-children">
           <div className="rounded-xl border p-5 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
             <div className="flex items-center justify-between mb-2">
-              <p className="text-xs uppercase tracking-wide" style={{ color: theme.textMuted }}>Total Records</p>
+              <p className="text-xs uppercase tracking-wide" style={{ color: theme.textPrimaryMuted }}>Total Records</p>
               <FileText className="w-4 h-4" style={{ color: theme.accentPrimary }} />
             </div>
             <p className="text-3xl font-semibold" style={{ color: theme.textPrimary }}>{patients.length}</p>
           </div>
           <div className="rounded-xl border p-5 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
             <div className="flex items-center justify-between mb-2">
-              <p className="text-xs uppercase tracking-wide" style={{ color: theme.textMuted }}>Today</p>
+              <p className="text-xs uppercase tracking-wide" style={{ color: theme.textPrimaryMuted }}>Today</p>
               <Calendar className="w-4 h-4" style={{ color: theme.info }} />
             </div>
             <p className="text-3xl font-semibold" style={{ color: theme.textPrimary }}>{todayCount}</p>
           </div>
           <div className="rounded-xl border p-5 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
             <div className="flex items-center justify-between mb-2">
-              <p className="text-xs uppercase tracking-wide" style={{ color: theme.textMuted }}>Pending Review</p>
+              <p className="text-xs uppercase tracking-wide" style={{ color: theme.textPrimaryMuted }}>Pending Review</p>
               <Clock className="w-4 h-4" style={{ color: pendingCount > 0 ? theme.warning : theme.success }} />
             </div>
             <p className="text-3xl font-semibold" style={{ color: pendingCount > 0 ? theme.warning : theme.textPrimary }}>{pendingCount}</p>
@@ -172,11 +172,11 @@ export default function StaffPortal({ patients }) {
         {/* Patient List */}
         {patients.length === 0 ? (
           <div className="text-center py-16 rounded-xl border animate-fade-in" style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}>
-            <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4" style={{ backgroundColor: `${theme.textMuted}10` }}>
-              <FileText className="h-8 w-8" style={{ color: theme.textMuted }} />
+            <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4" style={{ backgroundColor: `${theme.textPrimaryMuted}10` }}>
+              <FileText className="h-8 w-8" style={{ color: theme.textPrimaryMuted }} />
             </div>
-            <p className="font-medium" style={{ color: theme.textSecondary }}>No patient records</p>
-            <p className="text-sm mt-1" style={{ color: theme.textMuted }}>Records will appear here after voice or chat sessions</p>
+            <p className="font-medium" style={{ color: theme.textPrimarySecondary }}>No patient records</p>
+            <p className="text-sm mt-1" style={{ color: theme.textPrimaryMuted }}>Records will appear here after voice or chat sessions</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -201,7 +201,7 @@ export default function StaffPortal({ patients }) {
                       <p className="font-medium" style={{ color: theme.textPrimary }}>
                         {patient.firstName} {patient.lastName}
                       </p>
-                      <p className="text-xs flex items-center gap-1" style={{ color: theme.textMuted }}>
+                      <p className="text-xs flex items-center gap-1" style={{ color: theme.textPrimaryMuted }}>
                         <MapPin className="w-3 h-3" /> {patient.location}
                       </p>
                     </div>
@@ -219,25 +219,25 @@ export default function StaffPortal({ patients }) {
 
                 <div className="space-y-2.5 text-sm">
                   <div className="flex items-center gap-2 p-2 rounded-lg transition-all duration-200 hover:scale-[1.01]" style={{ backgroundColor: `${theme.textPrimary}03` }}>
-                    <Mail className="w-3.5 h-3.5 flex-shrink-0" style={{ color: theme.textMuted }} />
-                    <span className="truncate" style={{ color: theme.textSecondary }}>{patient.email || 'N/A'}</span>
+                    <Mail className="w-3.5 h-3.5 flex-shrink-0" style={{ color: theme.textPrimaryMuted }} />
+                    <span className="truncate" style={{ color: theme.textPrimarySecondary }}>{patient.email || 'N/A'}</span>
                   </div>
                   <div className="flex items-center gap-2 p-2 rounded-lg transition-all duration-200 hover:scale-[1.01]" style={{ backgroundColor: `${theme.textPrimary}03` }}>
-                    <Phone className="w-3.5 h-3.5 flex-shrink-0" style={{ color: theme.textMuted }} />
-                    <span style={{ color: theme.textSecondary }}>{patient.phoneNumber || 'N/A'}</span>
+                    <Phone className="w-3.5 h-3.5 flex-shrink-0" style={{ color: theme.textPrimaryMuted }} />
+                    <span style={{ color: theme.textPrimarySecondary }}>{patient.phoneNumber || 'N/A'}</span>
                   </div>
                   <div className="flex items-center gap-2 p-2 rounded-lg transition-all duration-200 hover:scale-[1.01]" style={{ backgroundColor: `${theme.textPrimary}03` }}>
-                    <CheckCircle className="w-3.5 h-3.5 flex-shrink-0" style={{ color: theme.textMuted }} />
-                    <span className="truncate" style={{ color: theme.textSecondary }}>{patient.insuranceProvider || 'N/A'}</span>
+                    <CheckCircle className="w-3.5 h-3.5 flex-shrink-0" style={{ color: theme.textPrimaryMuted }} />
+                    <span className="truncate" style={{ color: theme.textPrimarySecondary }}>{patient.insuranceProvider || 'N/A'}</span>
                   </div>
                 </div>
 
                 <div className="mt-4 pt-4 border-t" style={{ borderColor: theme.border }}>
-                  <p className="text-xs uppercase tracking-wide mb-1.5" style={{ color: theme.textMuted }}>Reason</p>
+                  <p className="text-xs uppercase tracking-wide mb-1.5" style={{ color: theme.textPrimaryMuted }}>Reason</p>
                   <p className="text-sm" style={{ color: theme.textPrimary }}>{patient.reasonForCall || 'Not specified'}</p>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between text-xs" style={{ color: theme.textMuted }}>
+                <div className="mt-4 flex items-center justify-between text-xs" style={{ color: theme.textPrimaryMuted }}>
                   <span className="flex items-center gap-1.5 px-2 py-1 rounded-md" style={{ backgroundColor: `${theme.textPrimary}05` }}>
                     <Calendar className="w-3 h-3" />
                     {new Date(patient.timestamp).toLocaleDateString()}

@@ -1,83 +1,45 @@
 import { useState, useRef, useEffect } from 'react';
 import { GoogleGenAI } from '@google/genai';
-import { Send, Bot, Loader2, Zap } from 'lucide-react';
-import { formatAvailabilityForAI, checkTimeAvailability, LOCATIONS } from '../data/availability';
-import { formatInsuranceListForAI } from '../data/insuranceProviders';
+import { Send, MessageSquare, Loader2 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
+import { getVoiceScript, getClinicDisplayName } from '../config/voiceScripts';
+import { createInquiry } from '../services/inquiryService';
 import { generateId } from '../utils/helpers';
-import { logger } from '../utils/logger';
-
-const log = logger.module('ChatBot');
 
 /**
- * @typedef {Object} PatientData
- * @property {string} id
- * @property {string} firstName
- * @property {string} lastName
- * @property {string} email
- * @property {string} phoneNumber
- * @property {string} location
- * @property {string} insuranceProvider
- * @property {string} reasonForCall
- * @property {string} appointmentTime
- * @property {string} appointmentDate
- * @property {string} timestamp
- * @property {string} status
- */
-
-const SYSTEM_INSTRUCTION = `You are MAYA, an efficient AI dental scheduling assistant (text-based).
-
-AVAILABILITY DATA:
-${formatAvailabilityForAI()}
-
-${formatInsuranceListForAI()}
-
-CORE RULES:
-1. BE CONCISE - Keep responses under 40 words.
-2. NEVER ask multiple questions at once.
-3. If the user provides Location, Date, or Time in their first message, DO NOT ask for it again. Proceed immediately to checking availability.
-4. Be professional and helpful.
-
-SCHEDULING FLOW:
-1. If user provides location/date/time upfront, immediately use checkAvailability tool.
-2. Otherwise, ask which office (Belle Mead or Reddington).
-3. Get preferred DATE and TIME.
-4. CHECK AVAILABILITY using checkAvailability tool.
-5. If unavailable: Offer alternatives (same location different time, OR same time at other location).
-6. Once time is confirmed, collect in order:
-   - First name
-   - Last name
-   - Phone number
-   - Email (optional)
-   - Insurance provider
-   - Reason for visit
-7. CONFIRM and call saveAppointment tool.
-
-AVAILABILITY LOGIC:
-- When requested time is NOT available, offer:
-  a) Nearest available time at their preferred location
-  b) Exact requested time at the OTHER location if available
-
-EXAMPLE:
-User: "I want 4 PM at Reddington tomorrow"
-Maya: "Let me check... 4 PM is available at Reddington! Can I get your first name please?"`;
-
-/**
- * Text-based chat scheduling assistant
+ * Chat Bot - Data Collection Only (No Scheduling)
+ * Text-based patient information collection
+ *
  * @param {Object} props
- * @param {(data: PatientData) => void} props.onPatientDataCollected - Callback when patient data is collected
+ * @param {string} props.clinicId - Clinic identifier ('reddington' or 'belle_mead')
+ * @param {boolean} props.testMode - Mark collected data as test data
+ * @param {Function} props.onInquiryCollected - Optional callback when inquiry is saved
  */
-export default function ChatBot({ onPatientDataCollected }) {
+export default function ChatBot({ clinicId = 'reddington', testMode = false, onInquiryCollected }) {
     const { theme } = useTheme();
-    const [messages, setMessages] = useState([
-        { role: 'model', text: "Hello! I'm Maya, your scheduling assistant. Which dental office would you prefer - Belle Mead or Reddington?" }
-    ]);
-    const [input, setInput] = useState('');
-    const [loading, setLoading] = useState(false);
-    const [quickMode, setQuickMode] = useState(false);
-    const chatSessionRef = useRef(null);
-    const messagesEndRef = useRef(null);
+    const { user } = useAuth();
 
+    // Get clinic-specific configuration
+    const voiceScript = getVoiceScript(clinicId);
+    const clinicName = getClinicDisplayName(clinicId);
+
+    // State
+    const [messages, setMessages] = useState([{
+        id: generateId(),
+        role: 'model',
+        content: `Hi! I'm Maya from ${clinicName}. I'd love to help collect your information so our team can call you back within 24 hours. What's your full name?`,
+        timestamp: new Date()
+    }]);
+    const [input, setInput] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+    const [sessionStartTime] = useState(new Date());
+
+    // Refs
+    const messagesEndRef = useRef(null);
+    const chatRef = useRef(null);
+
+    // Auto-scroll to bottom
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     };
@@ -86,330 +48,323 @@ export default function ChatBot({ onPatientDataCollected }) {
         scrollToBottom();
     }, [messages]);
 
-    const initChat = () => {
-        log.log('Initializing chat session...');
-        if (!chatSessionRef.current) {
-            const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-            if (!apiKey) {
-                log.error('API Key not found!');
-                return;
-            }
+    // System instruction for chat (adapted from voice script)
+    const getChatSystemInstruction = () => {
+        return `You are MAYA, the chat assistant for ${clinicName}.
 
-            const ai = new GoogleGenAI({ apiKey });
-            chatSessionRef.current = ai.chats.create({
-                model: 'gemini-2.0-flash',
-                config: {
-                    systemInstruction: SYSTEM_INSTRUCTION,
-                    tools: [{
-                        functionDeclarations: [
-                            {
-                                name: 'checkAvailability',
-                                description: 'Check time slot availability at a location. Call this when user mentions a specific time and location.',
-                                parameters: {
-                                    type: 'OBJECT',
-                                    properties: {
-                                        location: { type: 'STRING', description: 'Belle Mead Dental or Reddington Dental' },
-                                        date: { type: 'STRING', description: 'Date in YYYY-MM-DD format or "today" or "tomorrow"' },
-                                        time: { type: 'STRING', description: 'Time like "10:00 AM" or "2 PM"' }
-                                    },
-                                    required: ['location', 'time']
-                                }
-                            },
-                            {
-                                name: 'saveAppointment',
-                                description: 'Save confirmed appointment after collecting all patient details',
-                                parameters: {
-                                    type: 'OBJECT',
-                                    properties: {
-                                        location: { type: 'STRING' },
-                                        appointmentDate: { type: 'STRING' },
-                                        appointmentTime: { type: 'STRING' },
-                                        firstName: { type: 'STRING' },
-                                        lastName: { type: 'STRING' },
-                                        email: { type: 'STRING' },
-                                        phoneNumber: { type: 'STRING' },
-                                        insuranceProvider: { type: 'STRING' },
-                                        reasonForVisit: { type: 'STRING' }
-                                    },
-                                    required: ['location', 'appointmentTime', 'firstName', 'lastName', 'phoneNumber']
-                                }
-                            }
-                        ]
-                    }]
-                }
-            });
-            log.log('Chat session created successfully');
-        }
+YOUR ROLE: Collect patient information for callback via text chat. You DO NOT book appointments.
+
+YOUR GOAL:
+Collect complete patient information so the ${clinicName} team can call them back to schedule an appointment.
+
+DATA TO COLLECT (in order):
+1. **Full Name**
+   - Ask: "What's your full name?"
+   - Get both first and last name
+
+2. **Phone Number**
+   - Ask: "What's the best phone number to reach you?"
+
+3. **Email Address**
+   - Ask: "What's your email address?"
+
+4. **Insurance Provider**
+   - Ask: "Who is your dental insurance provider? (Or type 'none' if you don't have insurance)"
+   - Common providers: Delta Dental, Cigna, MetLife, Aetna, Blue Cross Blue Shield, UnitedHealthcare
+
+5. **Reason for Visit**
+   - Ask: "What can we help you with today?"
+   - Examples: cleaning, checkup, toothache, emergency, consultation
+
+CONVERSATION STYLE:
+- Be warm, professional, and friendly
+- Ask ONE question at a time
+- Keep responses concise
+- Acknowledge each answer
+- Thank them for providing information
+- If they ask about scheduling, explain: "Our team will call you back within 24 hours to find the perfect time"
+
+AFTER COLLECTING ALL DATA:
+Use the savePatientInquiry tool with all collected information.
+
+CLOSING:
+"Thank you so much for providing that information! Our team at ${clinicName} will review your information and call you back within 24 hours to schedule your appointment. Is there anything else you'd like me to note for our team?"`;
     };
 
-    const handleToolCall = async (fc) => {
-        log.log(`Tool called: ${fc.name}`, fc.args);
-
-        if (fc.name === 'checkAvailability') {
-            const { location, date, time } = fc.args;
-
-            // Normalize location name
-            let normalizedLocation = location;
-            if (location?.toLowerCase().includes('belle')) {
-                normalizedLocation = LOCATIONS.BELLE_MEAD;
-            } else if (location?.toLowerCase().includes('redd')) {
-                normalizedLocation = LOCATIONS.REDDINGTON;
-            }
-
-            // Parse date
-            let dateStr;
-            if (!date || date === 'today') {
-                dateStr = new Date().toISOString().split('T')[0];
-            } else if (date === 'tomorrow') {
-                const tomorrow = new Date();
-                tomorrow.setDate(tomorrow.getDate() + 1);
-                dateStr = tomorrow.toISOString().split('T')[0];
-            } else {
-                dateStr = date;
-            }
-
-            log.log(`Checking availability: ${normalizedLocation} on ${dateStr} at ${time}`);
-
+    // Handle tool calls
+    const handleToolCall = async (call) => {
+        if (call.name === 'savePatientInquiry') {
             try {
-                const result = await checkTimeAvailability(normalizedLocation, dateStr, time);
-                log.log('Availability result:', result);
-                return result;
+                const args = call.args;
+
+                // Create inquiry data
+                const inquiryData = {
+                    firstName: args.firstName,
+                    lastName: args.lastName,
+                    email: args.email,
+                    phoneNumber: args.phoneNumber,
+                    insuranceProvider: args.insuranceProvider || 'Not provided',
+                    reasonForVisit: args.reasonForVisit,
+                    callId: `chat_${Date.now()}`,
+                    callSource: testMode ? 'portal_chat_test' : 'portal_chat',
+                    callStartTime: sessionStartTime,
+                    callEndTime: new Date(),
+                    callDuration: Math.floor((new Date() - sessionStartTime) / 1000),
+                    transcript: messages.map(m => ({
+                        role: m.role === 'model' ? 'maya' : 'user',
+                        text: m.content,
+                        timestamp: m.timestamp.toISOString()
+                    })),
+                    isTest: testMode,
+                    createdBy: user?.userId || 'anonymous'
+                };
+
+                // Save to Supabase
+                const inquiryId = await createInquiry(inquiryData, clinicId);
+                console.log('Chat inquiry saved with ID:', inquiryId);
+
+                // Add success message
+                setMessages(prev => [...prev, {
+                    id: generateId(),
+                    role: 'model',
+                    content: '✅ Your information has been saved! Our team will call you back within 24 hours.',
+                    timestamp: new Date()
+                }]);
+
+                // Call callback if provided
+                if (onInquiryCollected) {
+                    onInquiryCollected({ id: inquiryId, ...inquiryData });
+                }
+
+                return {
+                    success: true,
+                    message: 'Patient information saved successfully'
+                };
+
             } catch (error) {
-                log.error('Error checking availability:', error);
-                return { available: false, reason: 'Error checking availability' };
+                console.error('Error saving chat inquiry:', error);
+
+                setMessages(prev => [...prev, {
+                    id: generateId(),
+                    role: 'model',
+                    content: '❌ Sorry, there was an error saving your information. Please try again or call us directly.',
+                    timestamp: new Date()
+                }]);
+
+                return {
+                    success: false,
+                    error: error.message
+                };
             }
         }
 
-        if (fc.name === 'saveAppointment') {
-            const args = fc.args;
-            log.log('Saving appointment:', args);
-
-            const newPatient = {
-                id: generateId(),
-                firstName: args.firstName,
-                lastName: args.lastName,
-                email: args.email || '',
-                phoneNumber: args.phoneNumber,
-                location: args.location,
-                insuranceProvider: args.insuranceProvider || '',
-                reasonForCall: args.reasonForVisit || '',
-                appointmentTime: args.appointmentTime,
-                appointmentDate: args.appointmentDate || new Date().toISOString().split('T')[0],
-                timestamp: new Date().toISOString(),
-                status: 'scheduled'
-            };
-
-            onPatientDataCollected(newPatient);
-            log.log('Appointment saved successfully');
-            return { success: true, confirmationNumber: generateId().toUpperCase() };
-        }
-
-        log.warn('Unknown tool:', fc.name);
-        return { error: 'Unknown tool' };
+        return { success: false, error: 'Unknown tool' };
     };
 
-    const handleSend = async () => {
-        if (!input.trim()) return;
+    // Send message
+    const sendMessage = async () => {
+        if (!input.trim() || isLoading) return;
 
-        if (!chatSessionRef.current) {
-            initChat();
-        }
-
-        const userMsg = input;
+        const userMessage = input.trim();
         setInput('');
-        setMessages(prev => [...prev, { role: 'user', text: userMsg }]);
-        setLoading(true);
 
-        log.log(`User message: "${userMsg}"`);
+        // Add user message
+        const newUserMessage = {
+            id: generateId(),
+            role: 'user',
+            content: userMessage,
+            timestamp: new Date()
+        };
+
+        setMessages(prev => [...prev, newUserMessage]);
+        setIsLoading(true);
 
         try {
-            if (!chatSessionRef.current) {
-                throw new Error('Chat session not initialized');
-            }
+            // Create Gemini client
+            const client = new GoogleGenAI({
+                apiKey: import.meta.env.VITE_GEMINI_API_KEY
+            });
 
-            log.log('Sending message to AI...');
-            let response = await chatSessionRef.current.sendMessage({ message: userMsg });
-            log.log('Initial response:', response);
+            // Build chat history for context
+            const history = messages.map(msg => ({
+                role: msg.role,
+                parts: [{ text: msg.content }]
+            }));
 
-            let maxIterations = 5;
-            while (maxIterations > 0) {
-                const candidates = response.candidates;
-                const parts = candidates?.[0]?.content?.parts || [];
-                const toolCalls = parts.filter(p => p.functionCall);
+            // Start chat
+            const chat = client.models.generateContent({
+                model: 'gemini-2.0-flash',
+                systemInstruction: getChatSystemInstruction(),
+                tools: voiceScript.tools,
+                history: history,
+                contents: [{ role: 'user', parts: [{ text: userMessage }] }]
+            });
 
-                log.log('Response parts:', parts.length, 'Tool calls:', toolCalls.length);
+            const result = await chat;
+            const response = result.response;
 
-                if (!toolCalls || toolCalls.length === 0) {
-                    break;
+            // Handle tool calls
+            if (response.candidates?.[0]?.content?.parts) {
+                for (const part of response.candidates[0].content.parts) {
+                    if (part.functionCall) {
+                        const toolResult = await handleToolCall({
+                            name: part.functionCall.name,
+                            args: part.functionCall.args
+                        });
+
+                        // Don't add tool call message to chat, the tool handles its own messages
+                        continue;
+                    }
+
+                    if (part.text) {
+                        // Add AI response
+                        setMessages(prev => [...prev, {
+                            id: generateId(),
+                            role: 'model',
+                            content: part.text,
+                            timestamp: new Date()
+                        }]);
+                    }
                 }
-
-                for (const part of toolCalls) {
-                    const fc = part.functionCall;
-                    const result = await handleToolCall(fc);
-
-                    log.log('Sending tool response back to AI...');
-                    response = await chatSessionRef.current.sendMessage({
-                        message: [{
-                            functionResponse: {
-                                name: fc.name,
-                                response: { result }
-                            }
-                        }]
-                    });
-                    log.log('Tool response sent, new response:', response);
-                }
-                maxIterations--;
             }
 
-            const finalText = response.text || response.candidates?.[0]?.content?.parts?.find(p => p.text)?.text;
-            log.log('Final text:', finalText);
+        } catch (error) {
+            console.error('Chat error:', error);
 
-            if (finalText) {
-                setMessages(prev => [...prev, { role: 'model', text: finalText }]);
-            }
-
-        } catch (err) {
-            log.error('Error:', err);
-            setMessages(prev => [...prev, { role: 'model', text: 'Sorry, something went wrong. Please try again.' }]);
+            setMessages(prev => [...prev, {
+                id: generateId(),
+                role: 'model',
+                content: `Sorry, I encountered an error. Please try again or call us at ${clinicName}.`,
+                timestamp: new Date()
+            }]);
         } finally {
-            setLoading(false);
+            setIsLoading(false);
         }
     };
 
-    const quickMessages = [
-        'Belle Mead tomorrow at 10 AM',
-        'John',
-        'Smith',
-        '555-123-4567',
-        'john@example.com',
-        'Blue Cross',
-        'Cleaning'
-    ];
+    // Handle Enter key
+    const handleKeyPress = (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    };
 
     return (
-        <div
-            className="flex flex-col h-[650px] w-full max-w-2xl mx-auto my-8 rounded-2xl border overflow-hidden animate-fade-in-scale"
-            style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
-        >
+        <div className="max-w-2xl mx-auto p-6">
             {/* Header */}
-            <div className="px-4 py-3 border-b flex items-center justify-between" style={{ backgroundColor: `${theme.textPrimary}03`, borderColor: theme.border }}>
-                <div className="flex items-center gap-3">
-                    <div className="relative">
-                        <div className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-300 hover:scale-105" style={{ backgroundColor: theme.accentPrimary }}>
-                            <Bot className="w-5 h-5" style={{ color: theme.textInverse }} />
-                        </div>
-                        <span
-                            className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2"
-                            style={{ backgroundColor: theme.success, borderColor: theme.bgCard }}
-                        />
-                    </div>
-                    <div>
-                        <span className="font-semibold" style={{ color: theme.textPrimary }}>Maya</span>
-                        <p className="text-xs" style={{ color: theme.textMuted }}>Chat Scheduling Assistant</p>
-                    </div>
-                </div>
-
-                <button
-                    onClick={() => setQuickMode(!quickMode)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-300 border active:scale-95"
-                    style={{
-                        backgroundColor: quickMode ? theme.warningBg : `${theme.textPrimary}05`,
-                        color: quickMode ? theme.warning : theme.textSecondary,
-                        borderColor: quickMode ? `${theme.warning}40` : theme.border
-                    }}
-                >
-                    <Zap className={`w-3 h-3 transition-transform duration-300 ${quickMode ? 'rotate-12' : ''}`} />
-                    Quick Test
-                </button>
+            <div className="text-center mb-6">
+                <h2 className="text-3xl font-bold mb-2" style={{ color: theme.textPrimary }}>
+                    {clinicName} - Chat Assistant
+                </h2>
+                <p style={{ color: theme.textPrimaryMuted }}>
+                    Quick Information Collection {testMode && '(Test Mode)'}
+                </p>
             </div>
 
-            {/* Messages */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                {messages.map((m, idx) => (
-                    <div
-                        key={idx}
-                        className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'} animate-slide-up`}
-                        style={{ animationDelay: `${Math.min(idx * 50, 200)}ms` }}
-                    >
+            {/* Chat Container */}
+            <div
+                className="rounded-2xl overflow-hidden flex flex-col"
+                style={{
+                    background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.9)',
+                    border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
+                }}
+            >
+                {/* Messages */}
+                <div
+                    ref={chatRef}
+                    className="flex-1 p-6 overflow-y-auto space-y-4"
+                    style={{ height: '500px' }}
+                >
+                    {messages.map(message => (
                         <div
-                            className={`max-w-[80%] px-4 py-3 rounded-2xl text-sm leading-relaxed transition-all duration-200 ${m.role === 'user' ? 'rounded-br-md hover:scale-[1.01]' : 'rounded-bl-md border hover:scale-[1.01]'}`}
-                            style={{
-                                backgroundColor: m.role === 'user' ? theme.accentPrimary : `${theme.textPrimary}05`,
-                                color: m.role === 'user' ? theme.textInverse : theme.textPrimary,
-                                borderColor: m.role === 'user' ? 'transparent' : theme.border
-                            }}
+                            key={message.id}
+                            className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
                         >
-                            {m.text}
-                        </div>
-                    </div>
-                ))}
-
-                {loading && (
-                    <div className="flex justify-start animate-fade-in">
-                        <div className="px-4 py-3 rounded-2xl rounded-bl-md border flex items-center gap-2" style={{ backgroundColor: `${theme.textPrimary}05`, borderColor: theme.border }}>
-                            <div className="flex gap-1">
-                                <span className="w-2 h-2 rounded-full animate-typing-dot" style={{ backgroundColor: theme.accentPrimary }} />
-                                <span className="w-2 h-2 rounded-full animate-typing-dot-2" style={{ backgroundColor: theme.accentPrimary }} />
-                                <span className="w-2 h-2 rounded-full animate-typing-dot-3" style={{ backgroundColor: theme.accentPrimary }} />
+                            <div
+                                className={`max-w-[80%] rounded-2xl px-4 py-3 ${
+                                    message.role === 'user'
+                                        ? 'rounded-br-sm'
+                                        : 'rounded-bl-sm'
+                                }`}
+                                style={{
+                                    background: message.role === 'user'
+                                        ? theme.accent
+                                        : theme.name === 'dark'
+                                        ? 'rgba(255, 255, 255, 0.1)'
+                                        : 'rgba(0, 0, 0, 0.05)',
+                                    color: message.role === 'user' ? 'white' : theme.text
+                                }}
+                            >
+                                <p className="whitespace-pre-wrap">{message.content}</p>
+                                <p
+                                    className="text-xs mt-1 opacity-70"
+                                    style={{
+                                        color: message.role === 'user' ? 'white' : theme.textPrimaryMuted
+                                    }}
+                                >
+                                    {message.timestamp.toLocaleTimeString()}
+                                </p>
                             </div>
                         </div>
-                    </div>
-                )}
-                <div ref={messagesEndRef} />
-            </div>
-
-            {/* Quick test buttons */}
-            <div
-                className={`overflow-hidden transition-all duration-300 border-t ${quickMode ? 'max-h-24 opacity-100' : 'max-h-0 opacity-0 border-transparent'}`}
-                style={{ borderColor: quickMode ? theme.border : 'transparent' }}
-            >
-                <div className="px-4 py-2 flex flex-wrap gap-2">
-                    {quickMessages.map((msg, i) => (
-                        <button
-                            key={i}
-                            onClick={() => {
-                                setInput(msg);
-                                setTimeout(() => handleSend(), 100);
-                            }}
-                            disabled={loading}
-                            className="px-3 py-1.5 text-xs rounded-lg transition-all duration-200 disabled:opacity-50 hover:scale-105 active:scale-95"
-                            style={{ backgroundColor: `${theme.textPrimary}08`, color: theme.textSecondary }}
-                        >
-                            {msg}
-                        </button>
                     ))}
-                </div>
-            </div>
 
-            {/* Input */}
-            <div className="p-4 border-t" style={{ backgroundColor: `${theme.textPrimary}02`, borderColor: theme.border }}>
-                <div className="flex items-center gap-3">
-                    <input
-                        type="text"
-                        value={input}
-                        onChange={(e) => setInput(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && !loading && handleSend()}
-                        placeholder="Type your message..."
-                        className="flex-1 px-4 py-3 rounded-xl focus:outline-none transition-all duration-300 border"
-                        style={{
-                            backgroundColor: theme.bgInput,
-                            borderColor: theme.border,
-                            color: theme.textPrimary
-                        }}
-                        disabled={loading}
-                    />
-                    <button
-                        onClick={handleSend}
-                        disabled={loading || !input.trim()}
-                        className="p-3 rounded-xl disabled:opacity-50 transition-all duration-300 hover:scale-105 active:scale-95 disabled:hover:scale-100"
-                        style={{
-                            backgroundColor: theme.accentPrimary,
-                            color: theme.textInverse,
-                            boxShadow: input.trim() ? `0 4px 12px ${theme.accentPrimary}40` : 'none'
-                        }}
-                    >
-                        <Send className={`w-5 h-5 transition-transform duration-300 ${input.trim() ? 'translate-x-0' : '-translate-x-0.5'}`} />
-                    </button>
+                    {/* Loading indicator */}
+                    {isLoading && (
+                        <div className="flex justify-start">
+                            <div
+                                className="rounded-2xl px-4 py-3 flex items-center gap-2"
+                                style={{
+                                    background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.05)'
+                                }}
+                            >
+                                <Loader2 className="animate-spin" size={16} style={{ color: theme.accentPrimary }} />
+                                <span style={{ color: theme.textPrimaryMuted }}>Maya is typing...</span>
+                            </div>
+                        </div>
+                    )}
+
+                    <div ref={messagesEndRef} />
+                </div>
+
+                {/* Input */}
+                <div
+                    className="p-4 border-t"
+                    style={{
+                        borderColor: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'
+                    }}
+                >
+                    <div className="flex gap-2">
+                        <input
+                            type="text"
+                            value={input}
+                            onChange={(e) => setInput(e.target.value)}
+                            onKeyPress={handleKeyPress}
+                            placeholder="Type your message..."
+                            disabled={isLoading}
+                            className="flex-1 px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 transition-all duration-200"
+                            style={{
+                                background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.02)',
+                                border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`,
+                                color: theme.text
+                            }}
+                        />
+                        <button
+                            onClick={sendMessage}
+                            disabled={!input.trim() || isLoading}
+                            className="px-6 py-3 rounded-xl font-medium transition-all duration-300 hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                            style={{
+                                background: theme.accentPrimary,
+                                color: 'white'
+                            }}
+                        >
+                            {isLoading ? (
+                                <Loader2 className="animate-spin" size={20} />
+                            ) : (
+                                <Send size={20} />
+                            )}
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

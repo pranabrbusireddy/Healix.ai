@@ -1,0 +1,42 @@
+# MayaDental - Root .gitignore
+
+# Environment variables
+.env
+.env.local
+.env.production
+.env.development
+**/.env
+**/.env.local
+
+# Firebase credentials
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+**/*-firebase-adminsdk-*.json
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*.swn
+
+# Logs
+logs/
+*.log
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Claude Code project metadata
+.claude/

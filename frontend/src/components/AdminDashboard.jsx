@@ -198,8 +198,6 @@ export default function AdminDashboard({ patients }) {
                     {[
                         { id: 'overview', label: 'Overview', icon: BarChart3 },
                         { id: 'insights', label: 'Insights', icon: Target },
-                        { id: 'schedule', label: 'Schedule', icon: CalendarDays },
-                        { id: 'approvals', label: 'Approvals', icon: ClipboardList, badge: pendingAppointments.length },
                         { id: 'analytics', label: 'Analytics', icon: Activity },
                         { id: 'integrations', label: 'Integrations', icon: Zap },
                         { id: 'settings', label: 'Settings', icon: Settings }
@@ -215,11 +213,6 @@ export default function AdminDashboard({ patients }) {
                         >
                             <tab.icon className={`w-4 h-4 transition-transform duration-300 ${activeTab === tab.id ? 'scale-110' : ''}`} />
                             {tab.label}
-                            {tab.badge > 0 && (
-                                <span className="px-1.5 py-0.5 text-xs rounded-md animate-pulse-soft" style={{ backgroundColor: theme.warningBg, color: theme.warning }}>
-                                    {tab.badge}
-                                </span>
-                            )}
                         </button>
                     ))}
                 </div>
@@ -437,107 +430,6 @@ export default function AdminDashboard({ patients }) {
                     </div>
                 )}
 
-                {/* Schedule Tab */}
-                {activeTab === 'schedule' && (
-                    <div className="space-y-6">
-                        <div className="flex items-center justify-between rounded-xl border p-4" style={cardStyle}>
-                            <button onClick={() => changeDate(-1)} className="p-2 rounded-lg" style={{ backgroundColor: `${theme.textPrimary}08` }}>
-                                <ChevronLeft className="w-5 h-5" style={{ color: theme.textPrimary }} />
-                            </button>
-                            <div className="text-center">
-                                <p className="text-lg font-semibold" style={{ color: theme.textPrimary }}>
-                                    {new Date(selectedDate).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-                                </p>
-                                <p className="text-sm" style={{ color: theme.textSecondary }}>{selectedLocation}</p>
-                            </div>
-                            <button onClick={() => changeDate(1)} className="p-2 rounded-lg" style={{ backgroundColor: `${theme.textPrimary}08` }}>
-                                <ChevronRight className="w-5 h-5" style={{ color: theme.textPrimary }} />
-                            </button>
-                        </div>
-
-                        <div className="rounded-xl border p-5" style={cardStyle}>
-                            <div className="flex items-center justify-between mb-5">
-                                <h3 className="text-sm font-semibold" style={{ color: theme.textPrimary }}>Time Slot Availability</h3>
-                                <button className="px-3 py-1.5 rounded-lg text-xs font-medium" style={{ backgroundColor: `${theme.accentPrimary}15`, color: theme.accentPrimary }}>
-                                    Save Changes
-                                </button>
-                            </div>
-
-                            <div className="grid grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-2">
-                                {timeSlots.map((slot, index) => (
-                                    <button
-                                        key={index}
-                                        onClick={() => toggleSlotAvailability(index)}
-                                        className="p-3 rounded-lg border text-center transition-all hover:scale-[1.02]"
-                                        style={{
-                                            backgroundColor: slot.isAvailable ? `${theme.success}10` : `${theme.error}10`,
-                                            borderColor: slot.isAvailable ? `${theme.success}40` : `${theme.error}40`
-                                        }}
-                                    >
-                                        <p className="text-sm font-medium" style={{ color: slot.isAvailable ? theme.success : theme.error }}>
-                                            {slot.time}
-                                        </p>
-                                        <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>
-                                            {slot.isAvailable ? 'Open' : 'Blocked'}
-                                        </p>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* Approvals Tab */}
-                {activeTab === 'approvals' && (
-                    <div className="space-y-6">
-                        <div className="rounded-xl border p-5" style={cardStyle}>
-                            <h3 className="text-sm font-semibold mb-4 flex items-center gap-2" style={{ color: theme.textPrimary }}>
-                                Pending Confirmation
-                                {pendingAppointments.length > 0 && (
-                                    <span className="text-xs px-2 py-0.5 rounded" style={{ backgroundColor: theme.warningBg, color: theme.warning }}>
-                                        {pendingAppointments.length}
-                                    </span>
-                                )}
-                            </h3>
-
-                            {pendingAppointments.length === 0 ? (
-                                <div className="text-center py-12">
-                                    <CheckCircle className="w-12 h-12 mx-auto mb-3" style={{ color: `${theme.success}30` }} />
-                                    <p className="text-sm" style={{ color: theme.textSecondary }}>No pending appointments</p>
-                                </div>
-                            ) : (
-                                <div className="space-y-3">
-                                    {pendingAppointments.map((apt, i) => (
-                                        <div key={apt.id || i} className="flex items-center justify-between p-4 rounded-lg border" style={{ borderColor: theme.border }}>
-                                            <div className="flex items-center gap-4">
-                                                <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: theme.warningBg }}>
-                                                    <UserPlus className="w-5 h-5" style={{ color: theme.warning }} />
-                                                </div>
-                                                <div>
-                                                    <p className="font-medium" style={{ color: theme.textPrimary }}>{apt.firstName} {apt.lastName}</p>
-                                                    <div className="flex items-center gap-3 text-xs mt-1" style={{ color: theme.textMuted }}>
-                                                        <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{apt.location}</span>
-                                                        <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{apt.appointmentTime || 'TBD'}</span>
-                                                        <span className="flex items-center gap-1"><Phone className="w-3 h-3" />{apt.phoneNumber}</span>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                <button onClick={() => handleDeny(apt)} className="p-2 rounded-lg" style={{ backgroundColor: theme.errorBg, color: theme.error }}>
-                                                    <X className="w-4 h-4" />
-                                                </button>
-                                                <button onClick={() => handleApprove(apt)} className="px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2" style={{ backgroundColor: theme.success, color: '#fff' }}>
-                                                    <Check className="w-4 h-4" />
-                                                    Confirm
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                )}
 
                 {/* Analytics Tab */}
                 {activeTab === 'analytics' && (

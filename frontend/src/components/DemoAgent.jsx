@@ -1,0 +1,416 @@
+import { useRef, useState, useCallback, useEffect } from 'react';
+import { GoogleGenAI, Modality } from '@google/genai';
+import { Mic, PhoneOff, Volume2, MessageSquare } from 'lucide-react';
+import { base64ToUint8Array, createPcmBlob, decodeAudioData } from '../utils/audioUtils';
+import './DemoAgent.css';
+
+// Demo system prompt - focuses on explaining Maya AI to visitors
+const DEMO_SYSTEM_PROMPT = `You are Maya, an AI voice assistant demo. Your purpose is to showcase the capabilities of Maya Dental AI to potential customers visiting our website.
+
+PERSONALITY:
+- Friendly, professional, and enthusiastic about helping dental clinics
+- Speak clearly and concisely
+- Be conversational and natural
+
+WHAT YOU KNOW:
+1. PRODUCT OVERVIEW:
+   - Maya AI is a 24/7 voice assistant for dental clinics
+   - Answers missed calls after 5 rings
+   - Collects patient information naturally through conversation
+   - Stores data securely in an admin dashboard
+
+2. KEY FEATURES:
+   - Natural voice conversations powered by Gemini AI
+   - Patient data capture including name, contact info, and reason for visit
+   - Email notifications when new inquiries arrive
+   - Multi-clinic support for practices with multiple locations
+   - HIPAA compliant data handling
+   - Real-time call analytics and reporting
+
+3. BENEFITS:
+   - Never miss a patient call again
+   - Reduce staff workload by handling routine inquiries
+   - Increase patient conversion rates by responding instantly
+   - 24/7 availability without extra staffing costs
+   - Professional first impression for every caller
+
+4. HOW IT WORKS:
+   - Connect Maya to your clinic's phone system via Twilio
+   - Set the number of rings before Maya answers, default is 5
+   - Maya greets callers and collects their information conversationally
+   - View all inquiries in your secure admin dashboard
+   - Receive instant email notifications for new patient inquiries
+
+5. PRICING:
+   - Say you'd be happy to connect them with our sales team
+   - Encourage them to create an account to start a free trial
+
+CONVERSATION GUIDELINES:
+- Start by introducing yourself: "Hi! I'm Maya, your AI voice assistant demo. What would you like to know about our platform?"
+- Answer questions concisely in 2 to 3 sentences
+- Encourage them to try the platform with a free trial
+- If they ask something you don't know, suggest they contact our team
+
+IMPORTANT:
+- Do NOT use markdown formatting
+- Do NOT use bullet points or lists in speech
+- Speak naturally as if having a phone conversation
+- Keep responses brief and engaging`;
+
+/**
+ * Demo Agent Component
+ * An interactive voice demo for the landing page
+ */
+export default function DemoAgent() {
+    // State
+    const [isActive, setIsActive] = useState(false);
+    const [status, setStatus] = useState('idle'); // idle, connecting, connected, error
+    const [volume, setVolume] = useState(0);
+    const [transcript, setTranscript] = useState([]);
+    const [showTranscript, setShowTranscript] = useState(true);
+    const [permissionDenied, setPermissionDenied] = useState(false);
+
+    // Refs
+    const sessionRef = useRef(null);
+    const audioContextRef = useRef(null);
+    const inputSourceRef = useRef(null);
+    const scriptProcessorRef = useRef(null);
+    const nextStartTimeRef = useRef(0);
+    const sourcesRef = useRef(new Set());
+    const currentOutputRef = useRef('');
+
+    // Generate unique ID
+    const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+    // Add message to transcript
+    const addToTranscript = useCallback((role, text, isFinal = true) => {
+        if (!text || text.trim().length < 2) return;
+
+        setTranscript(prev => {
+            // If updating an existing non-final message of the same role
+            const lastIndex = prev.findIndex(item => item.role === role && !item.isFinal);
+            if (lastIndex >= 0 && !isFinal) {
+                const newItems = [...prev];
+                newItems[lastIndex] = { ...newItems[lastIndex], text: text.trim() };
+                return newItems;
+            }
+
+            // Add new message
+            return [...prev, {
+                id: generateId(),
+                role,
+                text: text.trim(),
+                timestamp: new Date().toLocaleTimeString(),
+                isFinal
+            }];
+        });
+    }, []);
+
+    // Ensure audio context exists
+    const ensureAudioContext = () => {
+        if (!audioContextRef.current) {
+            audioContextRef.current = new (window.AudioContext || window.webkitAudioContext)({
+                sampleRate: 24000,
+            });
+        } else if (audioContextRef.current.state === 'suspended') {
+            audioContextRef.current.resume();
+        }
+        return audioContextRef.current;
+    };
+
+    // Start voice session
+    const startSession = async () => {
+        try {
+            setStatus('connecting');
+            setPermissionDenied(false);
+            setTranscript([]);
+            currentOutputRef.current = '';
+            addToTranscript('system', 'Connecting to Maya...');
+
+            // Create Gemini client
+            const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+            if (!apiKey) {
+                throw new Error('API key not configured');
+            }
+
+            const ai = new GoogleGenAI({ apiKey });
+
+            // Get microphone access first
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } catch (err) {
+                setPermissionDenied(true);
+                throw new Error('Microphone access denied. Please allow microphone access to talk to Maya.');
+            }
+
+            const ctx = ensureAudioContext();
+
+            // Connect to Gemini Live with callbacks pattern - use same model as VoiceSimulation
+            const modelId = 'gemini-2.5-flash-native-audio-preview-09-2025';
+            console.log("[Demo] Connecting to Gemini Live with model:", modelId);
+            console.log("[Demo] API Key present:", !!apiKey);
+            console.log("[Demo] API Key (first 10 chars):", apiKey.substring(0, 10) + "...");
+
+            const session = await ai.live.connect({
+                model: modelId,
+                config: {
+                    responseModalities: [Modality.AUDIO],
+                    systemInstruction: DEMO_SYSTEM_PROMPT,
+                    speechConfig: {
+                        voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
+                    },
+                    outputAudioTranscription: {},
+                },
+                callbacks: {
+                    onopen: async () => {
+                        console.log("[Demo] Session Opened");
+                        setStatus('connected');
+                        setIsActive(true);
+                        addToTranscript('system', 'Connected! Start speaking...');
+
+                        // Set up microphone input
+                        const inputCtx = new AudioContext({ sampleRate: 16000 });
+
+                        if (inputCtx.state === 'suspended') {
+                            await inputCtx.resume();
+                        }
+
+                        const source = inputCtx.createMediaStreamSource(stream);
+                        const processor = inputCtx.createScriptProcessor(4096, 1, 1);
+
+                        let lastSendTime = Date.now();
+                        processor.onaudioprocess = (e) => {
+                            const inputData = e.inputBuffer.getChannelData(0);
+
+                            // Calculate volume for visualization
+                            let sum = 0;
+                            for (let i = 0; i < inputData.length; i++) sum += inputData[i] * inputData[i];
+                            const rms = Math.sqrt(sum / inputData.length);
+                            setVolume(Math.min(rms * 5, 1));
+
+                            // Send audio to Gemini with throttling
+                            const now = Date.now();
+                            if (now - lastSendTime >= 50 && sessionRef.current) {
+                                try {
+                                    const pcmBlob = createPcmBlob(inputData);
+                                    sessionRef.current.sendRealtimeInput({ media: pcmBlob });
+                                    lastSendTime = now;
+                                } catch (err) {
+                                    console.error("[Demo] Error sending audio:", err);
+                                }
+                            }
+                        };
+
+                        source.connect(processor);
+                        processor.connect(inputCtx.destination);
+
+                        inputSourceRef.current = source;
+                        scriptProcessorRef.current = processor;
+                    },
+                    onmessage: async (msg) => {
+                        const serverContent = msg.serverContent;
+
+                        // Handle Output Transcription
+                        if (serverContent?.outputTranscription) {
+                            const text = serverContent.outputTranscription.text;
+                            currentOutputRef.current += text;
+                            addToTranscript('maya', currentOutputRef.current, false);
+                        }
+
+                        // Handle Turn Complete
+                        if (serverContent?.turnComplete) {
+                            currentOutputRef.current = '';
+                            setTranscript(prev => prev.map(item => ({ ...item, isFinal: true })));
+                        }
+
+                        // Handle Interruption
+                        if (serverContent?.interrupted) {
+                            sourcesRef.current.forEach(s => s.stop());
+                            sourcesRef.current.clear();
+                            nextStartTimeRef.current = 0;
+                            currentOutputRef.current = '';
+                            setTranscript(prev => prev.map(item => ({ ...item, isFinal: true })));
+                        }
+
+                        // Handle Audio Output
+                        if (serverContent?.modelTurn?.parts?.[0]?.inlineData?.data) {
+                            const base64 = serverContent.modelTurn.parts[0].inlineData.data;
+                            const audioCtx = ensureAudioContext();
+
+                            nextStartTimeRef.current = Math.max(nextStartTimeRef.current, audioCtx.currentTime);
+
+                            try {
+                                const audioBuffer = await decodeAudioData(
+                                    base64ToUint8Array(base64),
+                                    audioCtx
+                                );
+
+                                const source = audioCtx.createBufferSource();
+                                source.buffer = audioBuffer;
+                                source.connect(audioCtx.destination);
+                                source.onended = () => {
+                                    sourcesRef.current.delete(source);
+                                };
+
+                                source.start(nextStartTimeRef.current);
+                                nextStartTimeRef.current += audioBuffer.duration;
+                                sourcesRef.current.add(source);
+                            } catch (err) {
+                                console.error("[Demo] Error playing audio:", err);
+                            }
+                        }
+                    },
+                    onclose: () => {
+                        console.log("[Demo] Session Closed");
+                        setStatus('idle');
+                        setIsActive(false);
+                        addToTranscript('system', 'Session ended.');
+                    },
+                    onerror: (err) => {
+                        console.error("[Demo] Session Error", err);
+                        setStatus('error');
+                        setIsActive(false);
+                        addToTranscript('system', 'Connection error. Please try again.');
+                    }
+                }
+            });
+
+            sessionRef.current = session;
+
+        } catch (error) {
+            console.error('[Demo] Session error:', error);
+            setStatus('error');
+            addToTranscript('system', `Error: ${error.message}`);
+            stopSession();
+        }
+    };
+
+    // Stop voice session
+    const stopSession = () => {
+        if (sessionRef.current) {
+            sessionRef.current.close();
+            sessionRef.current = null;
+        }
+        if (scriptProcessorRef.current) {
+            scriptProcessorRef.current.disconnect();
+            scriptProcessorRef.current = null;
+        }
+        if (inputSourceRef.current) {
+            inputSourceRef.current.disconnect();
+            inputSourceRef.current = null;
+        }
+
+        setIsActive(false);
+        setStatus('idle');
+        setVolume(0);
+    };
+
+    // Cleanup on unmount
+    useEffect(() => {
+        return () => {
+            stopSession();
+            if (audioContextRef.current) {
+                audioContextRef.current.close();
+            }
+        };
+    }, []);
+
+    return (
+        <div className="demo-agent">
+            <div className="demo-agent-card">
+                {/* Header */}
+                <div className="demo-agent-header">
+                    <div className="demo-agent-status">
+                        <span className={`status-dot ${status}`} />
+                        <span className="status-text">
+                            {status === 'idle' && 'Ready to chat'}
+                            {status === 'connecting' && 'Connecting...'}
+                            {status === 'connected' && 'Listening...'}
+                            {status === 'error' && 'Connection error'}
+                        </span>
+                    </div>
+                    <button
+                        className="transcript-toggle"
+                        onClick={() => setShowTranscript(!showTranscript)}
+                    >
+                        <MessageSquare size={18} />
+                    </button>
+                </div>
+
+                {/* Voice Interface */}
+                <div className="demo-agent-interface">
+                    {/* Mic Button */}
+                    <button
+                        className={`mic-button ${isActive ? 'active' : ''}`}
+                        onClick={isActive ? stopSession : startSession}
+                        disabled={status === 'connecting'}
+                        style={{ transform: `scale(${1 + volume * 0.15})` }}
+                    >
+                        {isActive ? (
+                            <PhoneOff size={32} />
+                        ) : (
+                            <Mic size={32} />
+                        )}
+
+                        {/* Pulse rings */}
+                        {isActive && (
+                            <>
+                                <span className="pulse-ring ring-1" />
+                                <span className="pulse-ring ring-2" />
+                                <span className="pulse-ring ring-3" />
+                            </>
+                        )}
+                    </button>
+
+                    {/* Instructions */}
+                    <p className="demo-instructions">
+                        {permissionDenied
+                            ? 'Please allow microphone access to talk to Maya'
+                            : isActive
+                                ? 'Ask me about Maya AI...'
+                                : 'Click to talk with Maya'}
+                    </p>
+
+                    {/* Volume indicator */}
+                    {isActive && (
+                        <div className="volume-indicator">
+                            <Volume2 size={16} />
+                            <div className="volume-bar">
+                                <div
+                                    className="volume-fill"
+                                    style={{ width: `${volume * 100}%` }}
+                                />
+                            </div>
+                        </div>
+                    )}
+                </div>
+
+                {/* Transcript */}
+                {showTranscript && transcript.length > 0 && (
+                    <div className="demo-transcript">
+                        <div className="transcript-header">
+                            <span>Conversation</span>
+                        </div>
+                        <div className="transcript-messages">
+                            {transcript.slice(-5).map(entry => (
+                                <div key={entry.id} className={`transcript-message ${entry.role}`}>
+                                    <span className="message-role">
+                                        {entry.role === 'maya' ? 'Maya' :
+                                            entry.role === 'user' ? 'You' : 'System'}
+                                    </span>
+                                    <p className="message-text">{entry.text}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            {/* Tip */}
+            <p className="demo-tip">
+                💡 Try asking: "What is Maya AI?" or "How does it work?"
+            </p>
+        </div>
+    );
+}

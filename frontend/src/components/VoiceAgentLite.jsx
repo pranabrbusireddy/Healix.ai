@@ -1,89 +1,28 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { GoogleGenAI, Modality } from '@google/genai';
-import { Mic, PhoneOff, Activity, Zap, Eye, EyeOff, Clock, MapPin } from 'lucide-react';
+import { Mic, PhoneOff, Activity, Eye, EyeOff } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
+import { getVoiceScript } from '../config/voiceScripts';
+import { createInquiry } from '../services/inquiryService';
 import { base64ToUint8Array, createPcmBlob, decodeAudioData } from '../utils/audioUtils';
 import { generateId } from '../utils/helpers';
-import { formatAvailabilityForAI, checkTimeAvailability, LOCATIONS } from '../data/availability';
-import { formatInsuranceListForAI } from '../data/insuranceProviders';
-
-// Optimized scheduling-focused system prompt
-const SYSTEM_INSTRUCTION = `You are MAYA, a voice-based dental scheduling assistant. You speak directly to patients on the phone.
-
-## ABSOLUTE RULES - VIOLATION = FAILURE:
-1. ONLY output the exact words you would SAY OUT LOUD to the patient.
-2. NO internal monologue. NO reasoning. NO planning. NO commentary.
-3. NO headers, titles, or labels.
-4. Keep responses concise (under 30 words).
-
-## CRITICAL DATA COLLECTION RULES:
-*** YOU MUST VERIFY SPELLING FOR NAMES ***
-- When you get the First Name, you MUST ask: "Could you please spell that for me?"
-- When you get the Last Name, you MUST ask: "And can you spell your last name as well?"
-- DO NOT proceed until you have confirmed the spelling of both names.
-
-SCHEDULING FLOW:
-1. Greet and ask which office (Belle Mead or Reddington)
-2. Get date and time preference
-3. Use checkAvailability tool silently
-4. If available:
-   a. Ask for First Name (AND ASK FOR SPELLING)
-   b. Ask for Last Name (AND ASK FOR SPELLING)
-   c. Phone number
-   d. Email
-   e. Insurance
-   f. Reason for visit
-5. Use saveAppointment tool silently
-6. Confirm booking
-
-AVAILABILITY DATA:
-${formatAvailabilityForAI()}
-
-${formatInsuranceListForAI()}
-`;
-
-// Tool definitions
-const checkAvailabilityTool = {
-    name: 'checkAvailability',
-    description: 'Check if a specific time slot is available at a location. Returns availability status and alternatives if not available.',
-    parameters: {
-        type: 'OBJECT',
-        properties: {
-            location: { type: 'STRING', description: 'Belle Mead Dental or Reddington Dental' },
-            date: { type: 'STRING', description: 'Date in YYYY-MM-DD format, or "today" for current date' },
-            time: { type: 'STRING', description: 'Requested time like "4:00 PM" or "10:30 AM"' }
-        },
-        required: ['location', 'time']
-    }
-};
-
-const saveAppointmentTool = {
-    name: 'saveAppointment',
-    description: 'Save confirmed appointment after all details collected.',
-    parameters: {
-        type: 'OBJECT',
-        properties: {
-            location: { type: 'STRING', description: 'Dental office location' },
-            appointmentDate: { type: 'STRING', description: 'Appointment date' },
-            appointmentTime: { type: 'STRING', description: 'Confirmed appointment time' },
-            firstName: { type: 'STRING', description: 'Patient first name' },
-            lastName: { type: 'STRING', description: 'Patient last name' },
-            email: { type: 'STRING', description: 'Patient email' },
-            phoneNumber: { type: 'STRING', description: 'Patient phone' },
-            insuranceProvider: { type: 'STRING', description: 'Insurance provider name' },
-            reasonForVisit: { type: 'STRING', description: 'Reason for appointment' }
-        },
-        required: ['location', 'appointmentTime', 'firstName', 'lastName', 'phoneNumber']
-    }
-};
 
 /**
- * Voice-based scheduling assistant using Gemini Live API
+ * Voice Agent - Data Collection Only (No Scheduling)
+ * Collects patient information for callback
+ *
  * @param {Object} props
- * @param {(data: import('../types').PatientData) => void} props.onPatientDataCollected - Callback when patient data is collected
+ * @param {string} props.clinicId - Clinic identifier ('reddington' or 'belle_mead')
+ * @param {boolean} props.testMode - Mark collected data as test data
+ * @param {Function} props.onInquiryCollected - Optional callback when inquiry is saved
  */
-export default function VoiceAgentLite({ onPatientDataCollected }) {
+export default function VoiceAgentLite({ clinicId = 'reddington', testMode = false, onInquiryCollected }) {
     const { theme } = useTheme();
+    const { user } = useAuth();
+
+    // Load clinic-specific voice script
+    const voiceScript = getVoiceScript(clinicId);
 
     // Core state
     const [isActive, setIsActive] = useState(false);
@@ -94,136 +33,42 @@ export default function VoiceAgentLite({ onPatientDataCollected }) {
     const [transcript, setTranscript] = useState([]);
     const [showTranscript, setShowTranscript] = useState(true);
 
-    // Testing mode
-    const [testMode, setTestMode] = useState(false);
+    // Call metadata
+    const [callStartTime, setCallStartTime] = useState(null);
+    const [callDuration, setCallDuration] = useState(0);
 
     // Refs
-    const audioContextRef = useRef(null);
-    const inputSourceRef = useRef(null);
-    const scriptProcessorRef = useRef(null);
     const sessionRef = useRef(null);
-    const nextStartTimeRef = useRef(0);
-    const sourcesRef = useRef(new Set());
-    const transcriptEndRef = useRef(null);
+    const pcAudioSenderRef = useRef(null);
+    const audioContextRef = useRef(null);
+    const analyzerRef = useRef(null);
+    const activeListenersRef = useRef(new Set());
+    const callTimerRef = useRef(null);
 
-    // Auto-scroll transcript
-    useEffect(() => {
-        transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, [transcript]);
-
-    // Parse basic markdown (bold and italic) to React elements
-    const parseMarkdown = (text) => {
-        if (!text) return text;
-
-        // Split text by markdown patterns and convert to React elements
-        const parts = [];
-        let remaining = text;
-        let key = 0;
-
-        // Regex to match **bold** or *italic* text
-        const regex = /(\*\*(.+?)\*\*|\*(.+?)\*)/g;
-        let lastIndex = 0;
-        let match;
-
-        while ((match = regex.exec(text)) !== null) {
-            // Add text before the match
-            if (match.index > lastIndex) {
-                parts.push(text.slice(lastIndex, match.index));
-            }
-
-            // Check if it's bold (**text**) or italic (*text*)
-            if (match[2]) {
-                // Bold text
-                parts.push(<strong key={key++}>{match[2]}</strong>);
-            } else if (match[3]) {
-                // Italic text
-                parts.push(<em key={key++}>{match[3]}</em>);
-            }
-
-            lastIndex = regex.lastIndex;
-        }
-
-        // Add remaining text after last match
-        if (lastIndex < text.length) {
-            parts.push(text.slice(lastIndex));
-        }
-
-        return parts.length > 0 ? parts : text;
-    };
-
-    // Filter out internal AI reasoning/thinking from responses
+    // Filter internal reasoning from transcripts
     const filterInternalReasoning = (text) => {
         if (!text) return null;
 
-        const trimmed = text.trim();
-
-        // Keywords that indicate internal reasoning/meta-commentary (not speech)
-        const metaKeywords = [
-            'approach', 'focus', 'inquire', 'protocol', 'scheduling flow',
-            'leverage', 'parameters', 'tool call', 'checkAvailability', 'saveAppointment',
-            'zeroing in', 'next step', 'upcoming response', 'determined', 'gathered',
-            'successfully', 'confirmed', 'processing', 'analyzing', 'interpreting',
-            'clarifying', 'verifying', 'unavailability', 'hypothetical'
+        // Remove common reasoning patterns
+        const reasoningPatterns = [
+            /^(Okay, so|Let me think|I need to|First,|Next,|Now,)/i,
+            /\*\*.*?\*\*/g, // Remove markdown bold
+            /^#+ /gm, // Remove markdown headers
         ];
 
-        // Check for meta keywords
-        const lowerText = trimmed.toLowerCase();
-        for (const keyword of metaKeywords) {
-            if (lowerText.includes(keyword)) {
-                console.log('[Filter] Blocked (meta keyword):', trimmed.substring(0, 60) + '...');
-                return null;
-            }
-        }
+        let cleaned = text;
+        reasoningPatterns.forEach(pattern => {
+            cleaned = cleaned.replace(pattern, '');
+        });
 
-        // Patterns that indicate internal reasoning starts
-        const badStarts = [
-            /^Now,?\s+(I'm|my|I|the)/i,
-            /^(I'm|I am|I have|I've)\s+(ready|currently|now|working|trying|checking)/i,
-            /^My\s+(current|focus|next|approach)/i,
-            /^(Confirming|Recording|Verifying|Analyzing|Interpreting|Clarifying|Scheduling|Processing|Checking|Gathering|Completing)/i,
-            /^(Given|Following|Since|Having|To use|The (parameters|details|tool))/i,
-            /^(Additionally|Furthermore|Moreover),?\s+I/i,
-        ];
-
-        for (const pattern of badStarts) {
-            if (pattern.test(trimmed)) {
-                console.log('[Filter] Blocked (bad start):', trimmed.substring(0, 60) + '...');
-                return null;
-            }
-        }
-
-        // Remove markdown headers like **Title** at the start
-        let cleaned = trimmed.replace(/^\*\*[^*]+\*\*\s*/g, '').trim();
-
-        // If the remaining text still looks like reasoning, skip it
-        if (cleaned.length < 10) {
-            return null;
-        }
-
-        // Check if it starts with something that sounds like speech
-        const goodStarts = [
-            /^(Hi|Hello|Hey|Great|Perfect|Okay|Sure|Alright|Wonderful|Excellent)/i,
-            /^(Let me|I'll|I can|Would you|Could you|Can you|What|Which|When|Where)/i,
-            /^(That|Your|You're|We|So,)/i,
-            /^(One moment|Just a sec|Checking|Got it)/i,
-        ];
-
-        const looksLikeSpeech = goodStarts.some(pattern => pattern.test(cleaned));
-
-        // If it doesn't look like speech and is long (probably reasoning), skip
-        if (!looksLikeSpeech && cleaned.length > 100) {
-            console.log('[Filter] Blocked (long non-speech):', cleaned.substring(0, 60) + '...');
-            return null;
-        }
+        cleaned = cleaned.trim();
+        if (!cleaned || cleaned.length < 3) return null;
 
         return cleaned;
     };
 
     const addToTranscript = useCallback((role, text) => {
-        // Filter Maya's messages to remove internal reasoning
         const filteredText = role === 'maya' ? filterInternalReasoning(text) : text;
-
-        // Skip if filtered out
         if (filteredText === null) return;
 
         setTranscript(prev => [...prev, {
@@ -245,436 +90,395 @@ export default function VoiceAgentLite({ onPatientDataCollected }) {
         return audioContextRef.current;
     };
 
-    // Handle tool calls
+    // Handle tool calls - only savePatientInquiry
     const handleToolCall = async (call, sessionPromise) => {
         console.log('Tool called:', call.name, call.args);
-        addToTranscript('system', `🔧 Tool: ${call.name}`);
+        addToTranscript('system', `🔧 Saving patient information...`);
 
-        if (call.name === 'checkAvailability') {
-            const { location, date, time } = call.args;
-            const dateStr = date === 'today' || !date ? new Date().toISOString().split('T')[0] : date;
-
-            // Should await here now that checkTimeAvailability handles async Firebase calls
-            let result;
-            try {
-                result = await checkTimeAvailability(location, dateStr, time);
-            } catch (err) {
-                console.error("Error checking availability:", err);
-                result = { available: false, reason: "System error checking availability" };
-            }
-
-            addToTranscript('system', result.available
-                ? `✅ ${time} available at ${location}`
-                : `❌ ${time} not available - checking alternatives...`
-            );
-
-            const session = await sessionPromise;
-            session.sendToolResponse({
-                functionResponses: {
-                    id: call.id,
-                    name: call.name,
-                    response: { result }
-                }
-            });
-        }
-
-        if (call.name === 'saveAppointment') {
+        if (call.name === 'savePatientInquiry') {
             const args = call.args;
-            const newPatient = {
-                id: generateId(),
-                firstName: args.firstName,
-                lastName: args.lastName,
-                email: args.email || '',
-                phoneNumber: args.phoneNumber,
-                location: args.location,
-                insuranceProvider: args.insuranceProvider || '',
-                reasonForCall: args.reasonForVisit || '',
-                appointmentTime: args.appointmentTime,
-                appointmentDate: args.appointmentDate || new Date().toISOString().split('T')[0],
-                timestamp: new Date().toISOString(),
-                status: 'scheduled'
-            };
 
-            console.log('Saving appointment:', newPatient);
-            addToTranscript('system', `📅 Appointment saved: ${args.firstName} ${args.lastName} @ ${args.appointmentTime}`);
-            onPatientDataCollected(newPatient);
+            try {
+                // Create inquiry data
+                const inquiryData = {
+                    firstName: args.firstName,
+                    lastName: args.lastName,
+                    email: args.email,
+                    phoneNumber: args.phoneNumber,
+                    insuranceProvider: args.insuranceProvider || 'Not provided',
+                    reasonForVisit: args.reasonForVisit,
+                    callId: `voice_${Date.now()}`,
+                    callSource: testMode ? 'portal_voice_test' : 'portal_voice',
+                    callStartTime: callStartTime,
+                    callEndTime: new Date(),
+                    callDuration: Math.floor((new Date() - callStartTime) / 1000),
+                    transcript: transcript,
+                    isTest: testMode,
+                    createdBy: user?.userId || 'anonymous'
+                };
 
-            const session = await sessionPromise;
-            session.sendToolResponse({
-                functionResponses: {
-                    id: call.id,
-                    name: call.name,
-                    response: { result: { success: true, confirmationNumber: generateId().toUpperCase() } }
+                // Save to Supabase
+                const inquiryId = await createInquiry(inquiryData, clinicId);
+                console.log('Inquiry saved with ID:', inquiryId);
+
+                addToTranscript('system', `✅ Information saved successfully`);
+
+                // Call callback if provided
+                if (onInquiryCollected) {
+                    onInquiryCollected({ id: inquiryId, ...inquiryData });
                 }
-            });
+
+                // Send success response to AI
+                const session = await sessionPromise;
+                session.sendToolResponse({
+                    functionResponses: {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                            success: true,
+                            message: 'Patient information saved successfully'
+                        }
+                    }
+                });
+
+            } catch (error) {
+                console.error('Error saving inquiry:', error);
+                addToTranscript('system', `❌ Error saving information`);
+
+                // Send error response to AI
+                const session = await sessionPromise;
+                session.sendToolResponse({
+                    functionResponses: {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                            success: false,
+                            error: error.message
+                        }
+                    }
+                });
+            }
         }
     };
 
+    // Play audio from AI
+    const playAudioChunk = async (audioChunk) => {
+        if (!audioChunk || audioChunk.length === 0) return;
+
+        const audioContext = ensureAudioContext();
+        if (!audioContext) return;
+
+        try {
+            const uint8Array = base64ToUint8Array(audioChunk);
+            const audioBuffer = await decodeAudioData(audioContext, uint8Array);
+
+            const source = audioContext.createBufferSource();
+            source.buffer = audioBuffer;
+
+            // Create analyzer for volume visualization
+            if (!analyzerRef.current) {
+                analyzerRef.current = audioContext.createAnalyser();
+                analyzerRef.current.fftSize = 256;
+            }
+
+            source.connect(analyzerRef.current);
+            analyzerRef.current.connect(audioContext.destination);
+
+            source.start();
+
+            // Update volume visualization
+            const updateVolume = () => {
+                if (!analyzerRef.current) return;
+
+                const dataArray = new Uint8Array(analyzerRef.current.frequencyBinCount);
+                analyzerRef.current.getByteFrequencyData(dataArray);
+
+                const average = dataArray.reduce((a, b) => a + b) / dataArray.length;
+                setVolume(Math.min(average / 128, 1));
+
+                if (isActive) {
+                    requestAnimationFrame(updateVolume);
+                }
+            };
+            updateVolume();
+
+        } catch (error) {
+            console.error('Error playing audio:', error);
+        }
+    };
+
+    // Start voice session
     const startSession = async () => {
         try {
             setStatus('connecting');
-            setTranscript([]);
-            addToTranscript('system', 'Connecting to Maya...');
+            setCallStartTime(new Date());
+            addToTranscript('system', `Starting session for ${voiceScript.clinicName}...`);
 
-            ensureAudioContext();
+            // Create Gemini client
+            const client = new GoogleGenAI({
+                apiKey: import.meta.env.VITE_GEMINI_API_KEY
+            });
 
-            const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-            if (!apiKey) {
-                addToTranscript('system', '❌ API Key not found');
-                setStatus('error');
-                return;
-            }
-
-            const ai = new GoogleGenAI({ apiKey });
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-
-            const sessionPromise = ai.live.connect({
-                model: 'gemini-2.5-flash-native-audio-preview-12-2025',
-                config: {
+            // Start live session
+            const session = await client.models.generateContentStream({
+                model: voiceScript.model,
+                systemInstruction: voiceScript.systemInstruction,
+                tools: voiceScript.tools,
+                generationConfig: {
                     responseModalities: [Modality.AUDIO],
-                    systemInstruction: SYSTEM_INSTRUCTION,
-                    tools: [{ functionDeclarations: [checkAvailabilityTool, saveAppointmentTool] }],
                     speechConfig: {
-                        voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
-                    },
-                },
-                callbacks: {
-                    onopen: async () => {
-                        console.log('Session Opened');
-                        setStatus('connected');
-                        setIsActive(true);
-                        addToTranscript('system', '✅ Connected');
-
-                        const inputCtx = new AudioContext({ sampleRate: 16000 });
-                        const source = inputCtx.createMediaStreamSource(stream);
-                        const processor = inputCtx.createScriptProcessor(4096, 1, 1);
-
-                        processor.onaudioprocess = (e) => {
-                            const inputData = e.inputBuffer.getChannelData(0);
-                            let sum = 0;
-                            for (let i = 0; i < inputData.length; i++) sum += inputData[i] * inputData[i];
-                            const rms = Math.sqrt(sum / inputData.length);
-                            setVolume(Math.min(rms * 5, 1));
-
-                            const pcmBlob = createPcmBlob(inputData);
-                            sessionPromise.then(session => {
-                                session.sendRealtimeInput({ media: pcmBlob });
-                            });
-                        };
-
-                        source.connect(processor);
-                        processor.connect(inputCtx.destination);
-                        inputSourceRef.current = source;
-                        scriptProcessorRef.current = processor;
-                    },
-
-                    onmessage: async (msg) => {
-                        const serverContent = msg.serverContent;
-
-                        if (serverContent?.interrupted) {
-                            sourcesRef.current.forEach(s => s.stop());
-                            sourcesRef.current.clear();
-                            nextStartTimeRef.current = 0;
-                        }
-
-                        // Handle text transcription if available
-                        if (serverContent?.modelTurn?.parts) {
-                            for (const part of serverContent.modelTurn.parts) {
-                                if (part.text) {
-                                    addToTranscript('maya', part.text);
-                                }
-                            }
-                        }
-
-                        // Handle tool calls
-                        if (msg.toolCall) {
-                            for (const call of msg.toolCall.functionCalls) {
-                                await handleToolCall(call, sessionPromise);
-                            }
-                        }
-
-                        // Handle audio output
-                        if (serverContent?.modelTurn?.parts?.[0]?.inlineData?.data) {
-                            const base64 = serverContent.modelTurn.parts[0].inlineData.data;
-                            const audioCtx = ensureAudioContext();
-                            nextStartTimeRef.current = Math.max(nextStartTimeRef.current, audioCtx.currentTime);
-
-                            const audioBuffer = await decodeAudioData(
-                                base64ToUint8Array(base64),
-                                audioCtx
-                            );
-
-                            const source = audioCtx.createBufferSource();
-                            source.buffer = audioBuffer;
-
-                            // Speed up playback in test mode
-                            if (testMode) {
-                                source.playbackRate.value = 1.5;
-                            }
-
-                            source.connect(audioCtx.destination);
-                            source.onended = () => sourcesRef.current.delete(source);
-                            source.start(nextStartTimeRef.current);
-                            nextStartTimeRef.current += audioBuffer.duration / (testMode ? 1.5 : 1);
-                            sourcesRef.current.add(source);
-                        }
-                    },
-
-                    onclose: () => {
-                        console.log('Session Closed');
-                        addToTranscript('system', '📴 Session ended');
-                        setStatus('idle');
-                        setIsActive(false);
-                    },
-
-                    onerror: (err) => {
-                        console.error('Session Error', err);
-                        addToTranscript('system', `❌ Error: ${err.message || 'Connection failed'}`);
-                        setStatus('error');
-                        setIsActive(false);
+                        voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceScript.voiceName } }
                     }
                 }
             });
 
-            sessionRef.current = sessionPromise;
-        } catch (e) {
-            console.error(e);
-            addToTranscript('system', `❌ ${e.message}`);
+            sessionRef.current = session;
+
+            // Set up audio sender
+            ensureAudioContext();
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+
+            mediaRecorder.ondataavailable = async (event) => {
+                if (event.data.size > 0 && sessionRef.current) {
+                    const pcmBlob = await createPcmBlob(event.data);
+                    sessionRef.current.send({
+                        realtimeInput: {
+                            mediaChunks: [{ mimeType: 'audio/pcm', data: await pcmBlob.arrayBuffer() }]
+                        }
+                    });
+                }
+            };
+
+            mediaRecorder.start(100); // Capture audio in 100ms chunks
+            pcAudioSenderRef.current = mediaRecorder;
+
+            setStatus('connected');
+            setIsActive(true);
+            addToTranscript('system', 'Connected - Start speaking!');
+
+            // Start call duration timer
+            callTimerRef.current = setInterval(() => {
+                setCallDuration(prev => prev + 1);
+            }, 1000);
+
+            // Listen for AI responses
+            for await (const response of session.stream) {
+                // Handle tool calls
+                if (response.toolCalls) {
+                    for (const call of response.toolCalls) {
+                        await handleToolCall(call, Promise.resolve(session));
+                    }
+                }
+
+                // Handle audio output
+                if (response.candidates?.[0]?.content?.parts) {
+                    for (const part of response.candidates[0].content.parts) {
+                        if (part.inlineData?.data) {
+                            await playAudioChunk(part.inlineData.data);
+                        }
+                        if (part.text) {
+                            addToTranscript('maya', part.text);
+                        }
+                    }
+                }
+
+                // Handle user transcript
+                if (response.serverContent?.turnComplete && response.serverContent?.modelTurn?.parts) {
+                    for (const part of response.serverContent.modelTurn.parts) {
+                        if (part.text) {
+                            addToTranscript('user', part.text);
+                        }
+                    }
+                }
+            }
+
+        } catch (error) {
+            console.error('Session error:', error);
             setStatus('error');
+            addToTranscript('system', `Error: ${error.message}`);
+            stopSession();
         }
     };
 
-    const endSession = async () => {
-        if (sessionRef.current) {
-            const session = await sessionRef.current;
-            session.close();
+    // Stop voice session
+    const stopSession = () => {
+        if (pcAudioSenderRef.current) {
+            pcAudioSenderRef.current.stop();
+            pcAudioSenderRef.current.stream?.getTracks().forEach(track => track.stop());
         }
-        if (scriptProcessorRef.current) scriptProcessorRef.current.disconnect();
-        if (inputSourceRef.current) inputSourceRef.current.disconnect();
-        if (audioContextRef.current) audioContextRef.current.close();
-        audioContextRef.current = null;
+
+        if (sessionRef.current) {
+            sessionRef.current.close?.();
+        }
+
+        if (callTimerRef.current) {
+            clearInterval(callTimerRef.current);
+        }
+
         setIsActive(false);
         setStatus('idle');
         setVolume(0);
+        addToTranscript('system', `Session ended. Duration: ${callDuration}s`);
+    };
+
+    // Cleanup on unmount
+    useEffect(() => {
+        return () => {
+            stopSession();
+            if (audioContextRef.current) {
+                audioContextRef.current.close();
+            }
+        };
+    }, []);
+
+    // Format call duration
+    const formatDuration = (seconds) => {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${mins}:${secs.toString().padStart(2, '0')}`;
     };
 
     return (
-        <div className="flex flex-col lg:flex-row gap-6 h-full p-4 max-w-7xl mx-auto animate-fade-in">
-            {/* Left Panel - Voice Agent */}
+        <div className="max-w-2xl mx-auto p-6">
+            {/* Header */}
+            <div className="text-center mb-8">
+                <h2 className="text-3xl font-bold mb-2" style={{ color: theme.textPrimary }}>
+                    {voiceScript.clinicName} - Voice Agent
+                </h2>
+                <p style={{ color: theme.textPrimaryMuted }}>
+                    Data Collection Assistant {testMode && '(Test Mode)'}
+                </p>
+            </div>
+
+            {/* Voice Interface */}
             <div
-                className="flex-1 flex flex-col items-center justify-center rounded-2xl border p-8 min-h-[400px] animate-slide-up"
-                style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
+                className="p-8 rounded-2xl mb-6 transition-all duration-300"
+                style={{
+                    background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.9)',
+                    border: `2px solid ${isActive ? theme.accentPrimary : theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`,
+                    boxShadow: isActive ? `0 0 30px ${theme.accentPrimary}40` : 'none'
+                }}
             >
-
-                {/* Status Bar */}
-                <div className="flex items-center gap-3 mb-8 w-full justify-center flex-wrap">
-                    <button
-                        onClick={() => setTestMode(!testMode)}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-300 border active:scale-95"
-                        style={{
-                            backgroundColor: testMode ? theme.warningBg : `${theme.textPrimary}05`,
-                            color: testMode ? theme.warning : theme.textSecondary,
-                            borderColor: testMode ? `${theme.warning}40` : theme.border
-                        }}
-                    >
-                        <Zap className={`w-3 h-3 transition-transform duration-300 ${testMode ? 'rotate-12' : ''}`} />
-                        {testMode ? '1.5x Speed' : 'Test Mode'}
-                    </button>
-
-                    <button
-                        onClick={() => setShowTranscript(!showTranscript)}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-300 border active:scale-95"
-                        style={{
-                            backgroundColor: showTranscript ? `${theme.accentPrimary}10` : `${theme.textPrimary}05`,
-                            color: showTranscript ? theme.accentPrimary : theme.textSecondary,
-                            borderColor: showTranscript ? `${theme.accentPrimary}30` : theme.border
-                        }}
-                    >
-                        {showTranscript ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                        Transcript
-                    </button>
-
-                    <div
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-300"
-                        style={{
-                            backgroundColor: status === 'connected' ? theme.successBg :
-                                status === 'connecting' ? theme.warningBg :
-                                    status === 'error' ? theme.errorBg : `${theme.textPrimary}05`,
-                            color: status === 'connected' ? theme.success :
-                                status === 'connecting' ? theme.warning :
-                                    status === 'error' ? theme.error : theme.textMuted
-                        }}
-                    >
-                        <span className="relative flex h-2 w-2">
-                            {(status === 'connected' || status === 'connecting') && (
-                                <span
-                                    className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
-                                    style={{
-                                        backgroundColor: status === 'connected' ? theme.success : theme.warning
-                                    }}
-                                />
-                            )}
-                            <span
-                                className="relative inline-flex rounded-full h-2 w-2"
-                                style={{
-                                    backgroundColor: status === 'connected' ? theme.success :
-                                        status === 'connecting' ? theme.warning :
-                                            status === 'error' ? theme.error : theme.textMuted
-                                }}
-                            />
+                {/* Status & Duration */}
+                <div className="flex justify-between items-center mb-6">
+                    <div className="flex items-center gap-2">
+                        <Activity size={20} style={{ color: theme.accentPrimary }} />
+                        <span style={{ color: theme.textPrimary }} className="font-medium">
+                            {status === 'idle' && 'Ready'}
+                            {status === 'connecting' && 'Connecting...'}
+                            {status === 'connected' && 'Active'}
+                            {status === 'error' && 'Error'}
                         </span>
-                        {status === 'idle' ? 'Ready' : status.charAt(0).toUpperCase() + status.slice(1)}
                     </div>
+                    {isActive && (
+                        <div style={{ color: theme.textPrimaryMuted }}>
+                            {formatDuration(callDuration)}
+                        </div>
+                    )}
                 </div>
 
                 {/* Voice Visualizer */}
-                <div className="relative mb-6">
-                    {/* Outer glow ring */}
+                <div className="flex justify-center mb-6">
                     <div
-                        className={`absolute inset-0 rounded-full transition-all duration-300 ${isActive ? 'opacity-20' : 'opacity-0'}`}
+                        className="relative w-32 h-32 rounded-full flex items-center justify-center transition-all duration-300"
                         style={{
-                            backgroundColor: theme.accentPrimary,
-                            transform: `scale(${1.2 + volume * 0.8})`,
-                            filter: 'blur(30px)'
-                        }}
-                    />
-
-                    {/* Pulse ring when active */}
-                    {isActive && (
-                        <div
-                            className="absolute inset-0 rounded-full animate-pulse-ring"
-                            style={{
-                                border: `2px solid ${theme.accentPrimary}40`
-                            }}
-                        />
-                    )}
-
-                    <div
-                        className="relative w-36 h-36 rounded-full flex items-center justify-center border-2 transition-all duration-150"
-                        style={{
-                            backgroundColor: isActive ? `${theme.accentPrimary}10` : theme.bgInput,
-                            borderColor: isActive ? `${theme.accentPrimary}50` : theme.border,
-                            transform: `scale(${1 + volume * 0.15})`,
-                            boxShadow: isActive ? `0 0 40px ${theme.accentPrimary}30` : 'none'
+                            background: isActive ? `${theme.accentPrimary}20` : `${theme.textPrimaryMuted}10`,
+                            transform: `scale(${1 + volume * 0.2})`
                         }}
                     >
-                        {status === 'connecting' ? (
-                            <Activity className="w-12 h-12 animate-pulse" style={{ color: theme.accentPrimary }} />
-                        ) : isActive ? (
-                            <div className="flex items-end justify-center gap-1.5 h-14">
-                                {[...Array(5)].map((_, i) => (
-                                    <div
-                                        key={i}
-                                        className="w-2 rounded-full transition-all duration-75"
-                                        style={{
-                                            backgroundColor: theme.accentPrimary,
-                                            height: `${14 + volume * 45 + Math.sin(Date.now() / 100 + i * 0.8) * 10}px`,
-                                        }}
-                                    />
-                                ))}
-                            </div>
-                        ) : (
-                            <Mic className="w-12 h-12 transition-all duration-300" style={{ color: theme.textMuted }} />
-                        )}
+                        <Mic size={48} style={{ color: isActive ? theme.accentPrimary : theme.textPrimaryMuted }} />
                     </div>
                 </div>
 
-                {/* Title */}
-                <h2 className="text-2xl font-semibold mb-2 transition-all duration-300" style={{ color: theme.textPrimary }}>
-                    {isActive ? 'Maya is listening...' : 'Voice Scheduling'}
-                </h2>
-                <p className="text-sm text-center mb-6 max-w-xs transition-all duration-300" style={{ color: theme.textSecondary }}>
-                    {isActive ? 'Speak naturally to schedule your appointment' : 'AI-powered dental appointment scheduling'}
-                </p>
-
-                {/* Action Button */}
-                {!isActive ? (
-                    <button
-                        onClick={startSession}
-                        className="group flex items-center gap-2 px-8 py-3.5 font-medium rounded-xl transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
-                        style={{
-                            backgroundColor: theme.accentPrimary,
-                            color: theme.textInverse,
-                            boxShadow: `0 4px 20px ${theme.accentPrimary}40`
-                        }}
-                    >
-                        <Mic className="w-5 h-5 transition-transform duration-300 group-hover:scale-110" />
-                        Start Call
-                    </button>
-                ) : (
-                    <button
-                        onClick={endSession}
-                        className="group flex items-center gap-2 px-8 py-3.5 font-medium rounded-xl border transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
-                        style={{ backgroundColor: theme.errorBg, color: theme.error, borderColor: `${theme.error}40` }}
-                    >
-                        <PhoneOff className="w-5 h-5 transition-transform duration-300 group-hover:rotate-12" />
-                        End Call
-                    </button>
-                )}
-
-                {/* Quick Info */}
-                <div className="flex gap-4 mt-8 text-xs" style={{ color: theme.textMuted }}>
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}05` }}>
-                        <MapPin className="w-3.5 h-3.5" style={{ color: theme.accentPrimary }} />
-                        2 Locations
-                    </div>
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 hover:scale-105" style={{ backgroundColor: `${theme.textPrimary}05` }}>
-                        <Clock className="w-3.5 h-3.5" style={{ color: theme.accentPrimary }} />
-                        Live Scheduling
-                    </div>
+                {/* Control Button */}
+                <div className="text-center">
+                    {!isActive ? (
+                        <button
+                            onClick={startSession}
+                            disabled={status === 'connecting'}
+                            className="px-8 py-4 rounded-xl font-medium transition-all duration-300 hover:shadow-lg disabled:opacity-50"
+                            style={{
+                                background: theme.accentPrimary,
+                                color: 'white'
+                            }}
+                        >
+                            {status === 'connecting' ? 'Connecting...' : 'Start Call'}
+                        </button>
+                    ) : (
+                        <button
+                            onClick={stopSession}
+                            className="px-8 py-4 rounded-xl font-medium transition-all duration-300 hover:shadow-lg"
+                            style={{
+                                background: '#ef4444',
+                                color: 'white'
+                            }}
+                        >
+                            <PhoneOff className="inline mr-2" size={20} />
+                            End Call
+                        </button>
+                    )}
                 </div>
             </div>
 
-            {/* Right Panel - Live Transcript */}
+            {/* Transcript */}
             <div
-                className={`lg:w-96 rounded-2xl border flex flex-col max-h-[600px] transition-all duration-300 ${showTranscript ? 'w-full opacity-100 translate-x-0' : 'w-0 opacity-0 translate-x-8 overflow-hidden lg:hidden'}`}
-                style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
+                className="rounded-2xl overflow-hidden"
+                style={{
+                    background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.9)',
+                    border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
+                }}
             >
-                <div className="px-4 py-3 border-b flex items-center justify-between" style={{ borderColor: theme.border }}>
-                    <h3 className="text-sm font-semibold" style={{ color: theme.textPrimary }}>Live Transcript</h3>
-                    <span className="text-xs px-2 py-0.5 rounded-md" style={{ color: theme.textMuted, backgroundColor: `${theme.textPrimary}05` }}>
-                        {transcript.length} messages
-                    </span>
+                {/* Transcript Header */}
+                <div
+                    className="p-4 flex justify-between items-center border-b"
+                    style={{ borderColor: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)' }}
+                >
+                    <h3 className="font-medium" style={{ color: theme.textPrimary }}>
+                        Call Transcript
+                    </h3>
+                    <button
+                        onClick={() => setShowTranscript(!showTranscript)}
+                        className="p-2 rounded-lg hover:bg-opacity-10"
+                        style={{ color: theme.textPrimaryMuted }}
+                    >
+                        {showTranscript ? <EyeOff size={20} /> : <Eye size={20} />}
+                    </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                    {transcript.length === 0 ? (
-                        <p className="text-sm text-center py-8" style={{ color: theme.textMuted }}>
-                            Transcript will appear here when you start a call...
-                        </p>
-                    ) : (
-                        transcript.map((msg, idx) => (
-                            <div
-                                key={msg.id}
-                                className="text-sm animate-slide-up rounded-lg p-2 transition-all duration-200 hover:scale-[1.01]"
-                                style={{
-                                    color: msg.role === 'system' ? theme.textMuted :
-                                        msg.role === 'maya' ? theme.textPrimary : theme.textPrimary,
-                                    backgroundColor: msg.role === 'system' ? 'transparent' :
-                                        msg.role === 'maya' ? `${theme.accentPrimary}08` : `${theme.info}08`,
-                                    animationDelay: `${Math.min(idx * 30, 150)}ms`
-                                }}
-                            >
-                                <span className="text-xs mr-2" style={{ color: theme.textMuted }}>{msg.timestamp}</span>
-                                {msg.role === 'maya' && <span className="font-medium" style={{ color: theme.accentPrimary }}>Maya: </span>}
-                                {msg.role === 'user' && <span className="font-medium" style={{ color: theme.info }}>You: </span>}
-                                {parseMarkdown(msg.text)}
-                            </div>
-                        ))
-                    )}
-                    <div ref={transcriptEndRef} />
-                </div>
-
-                {/* Clear button */}
-                {transcript.length > 0 && !isActive && (
-                    <div className="px-4 py-3 border-t" style={{ borderColor: theme.border }}>
-                        <button
-                            onClick={() => setTranscript([])}
-                            className="w-full text-xs py-2 rounded-lg transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]"
-                            style={{ color: theme.textSecondary, backgroundColor: `${theme.textPrimary}05` }}
-                        >
-                            Clear Transcript
-                        </button>
+                {/* Transcript Content */}
+                {showTranscript && (
+                    <div className="p-4 max-h-96 overflow-y-auto space-y-3">
+                        {transcript.length === 0 ? (
+                            <p className="text-center" style={{ color: theme.textPrimaryMuted }}>
+                                Start a call to see the transcript...
+                            </p>
+                        ) : (
+                            transcript.map(entry => (
+                                <div
+                                    key={entry.id}
+                                    className="flex gap-3"
+                                >
+                                    <div
+                                        className="px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap"
+                                        style={{
+                                            background: entry.role === 'maya' ? `${theme.accentPrimary}20` :
+                                                       entry.role === 'system' ? `${theme.textPrimaryMuted}20` : '#3b82f620',
+                                            color: entry.role === 'maya' ? theme.accentPrimary :
+                                                  entry.role === 'system' ? theme.textPrimaryMuted : '#3b82f6'
+                                        }}
+                                    >
+                                        {entry.role.toUpperCase()}
+                                    </div>
+                                    <div className="flex-1">
+                                        <p style={{ color: theme.textPrimary }}>{entry.text}</p>
+                                        <p className="text-xs mt-1" style={{ color: theme.textPrimaryMuted }}>
+                                            {entry.timestamp}
+                                        </p>
+                                    </div>
+                                </div>
+                            ))
+                        )}
                     </div>
                 )}
             </div>

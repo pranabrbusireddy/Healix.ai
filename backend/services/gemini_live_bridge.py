@@ -1,0 +1,310 @@
+"""
+Gemini Live API Bridge for Twilio Media Streams
+Handles bidirectional audio streaming between Twilio and Google Gemini Live API.
+
+Audio Flow:
+  Twilio (μ-law 8kHz mono) → decode → upsample → PCM 16kHz → Gemini
+  Gemini (PCM 24kHz) → downsample → encode → μ-law 8kHz → Twilio
+"""
+
+import os
+import re
+import asyncio
+import base64
+import json
+import logging
+import audioop
+from datetime import datetime
+from typing import Dict, Optional, Callable, Any
+
+from google import genai
+from google.genai import types
+
+logger = logging.getLogger(__name__)
+
+# Gemini Live model — must support bidiGenerateContent
+GEMINI_LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"
+# Text model for post-call extraction (supports function calling)
+GEMINI_TEXT_MODEL = "gemini-2.5-flash"
+
+
+class AudioConverter:
+    """Converts audio between Twilio μ-law 8kHz and Gemini PCM formats."""
+
+    @staticmethod
+    def mulaw_to_pcm16k(mulaw_bytes: bytes) -> bytes:
+        """Convert μ-law 8kHz mono to PCM 16-bit signed LE 16kHz mono."""
+        pcm_8k = audioop.ulaw2lin(mulaw_bytes, 2)
+        pcm_16k, _ = audioop.ratecv(pcm_8k, 2, 1, 8000, 16000, None)
+        return pcm_16k
+
+    @staticmethod
+    def pcm24k_to_mulaw8k(pcm_bytes: bytes) -> bytes:
+        """Convert PCM 16-bit 24kHz mono to μ-law 8kHz mono."""
+        pcm_8k, _ = audioop.ratecv(pcm_bytes, 2, 1, 24000, 8000, None)
+        return audioop.lin2ulaw(pcm_8k, 2)
+
+    @staticmethod
+    def pcm16k_to_mulaw8k(pcm_bytes: bytes) -> bytes:
+        """Convert PCM 16-bit 16kHz mono to μ-law 8kHz mono."""
+        pcm_8k, _ = audioop.ratecv(pcm_bytes, 2, 1, 16000, 8000, None)
+        return audioop.lin2ulaw(pcm_8k, 2)
+
+
+async def extract_patient_data_from_transcript(
+    transcript: list[dict],
+    api_key: str,
+) -> Dict[str, Any]:
+    """Use Gemini text model to extract structured patient data from transcript.
+
+    The native-audio Live model doesn't support function calling, so we
+    extract data post-call using the standard text model.
+    """
+    if not transcript:
+        return {}
+
+    transcript_text = "\n".join(
+        f"[{t.get('role', 'unknown')}] {t.get('text', '')}" for t in transcript
+    )
+
+    prompt = f"""Extract patient information from this dental office call transcript.
+Return a JSON object with these fields (use empty string "" if not mentioned):
+
+{{
+  "firstName": "",
+  "lastName": "",
+  "phoneNumber": "",
+  "email": "",
+  "insuranceProvider": "",
+  "reasonForVisit": ""
+}}
+
+Only include information the patient explicitly provided. Do not guess.
+
+TRANSCRIPT:
+{transcript_text}
+
+Respond with ONLY the JSON object, no markdown fences, no explanation."""
+
+    try:
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(
+            model=GEMINI_TEXT_MODEL,
+            contents=prompt,
+        )
+        raw = response.text.strip()
+        # Strip markdown fences if present
+        raw = re.sub(r"^```(?:json)?\s*", "", raw)
+        raw = re.sub(r"\s*```$", "", raw)
+        data = json.loads(raw)
+        # Only return if we have at least a name
+        if data.get("firstName"):
+            logger.info(f"Extracted patient data: {list(k for k,v in data.items() if v)}")
+            return data
+        return {}
+    except Exception as e:
+        logger.error(f"Failed to extract patient data from transcript: {e}")
+        return {}
+
+
+class GeminiLiveBridge:
+    """
+    Bridges Twilio Media Streams with Gemini Live API.
+
+    Lifecycle:
+      1. connect()        — opens Gemini Live session + triggers greeting
+      2. send_audio()     — called per Twilio media event
+      3. start_receiving()— spawns background task that reads Gemini responses
+      4. close()          — tears down both sides
+    """
+
+    def __init__(
+        self,
+        clinic_id: str,
+        system_instruction: str,
+        voice_name: str = "Kore",
+        on_patient_data: Optional[Callable] = None,
+    ):
+        self.clinic_id = clinic_id
+        self.system_instruction = system_instruction
+        self.voice_name = voice_name
+        self.on_patient_data = on_patient_data
+
+        self._api_key = os.getenv("GEMINI_API_KEY")
+        if not self._api_key:
+            raise RuntimeError("GEMINI_API_KEY not set in environment")
+        self.client = genai.Client(api_key=self._api_key)
+
+        self.session = None
+        self._session_cm = None  # async context manager handle
+        self.stream_sid: Optional[str] = None
+        self.call_sid: Optional[str] = None
+        self.transcript: list[dict] = []
+        self.patient_data: Dict[str, Any] = {}
+        self.converter = AudioConverter()
+        self._running = False
+        self._receive_task: Optional[asyncio.Task] = None
+        # Gemini output sample rate (24 kHz for native audio models)
+        self._output_sample_rate = 24000
+
+    async def connect(self) -> None:
+        """Open Gemini Live session (no tools — native audio doesn't support them)."""
+        config = types.LiveConnectConfig(
+            response_modalities=["AUDIO"],
+            speech_config=types.SpeechConfig(
+                voice_config=types.VoiceConfig(
+                    prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                        voice_name=self.voice_name
+                    )
+                )
+            ),
+            system_instruction=types.Content(
+                parts=[types.Part(text=self.system_instruction)]
+            ),
+        )
+
+        # connect() returns an async context manager, not an awaitable.
+        self._session_cm = self.client.aio.live.connect(
+            model=GEMINI_LIVE_MODEL,
+            config=config,
+        )
+        self.session = await self._session_cm.__aenter__()
+        self._running = True
+        logger.info(f"[{self.clinic_id}] Gemini Live session connected")
+
+        # Trigger the initial greeting from the system instruction.
+        await self.session.send(
+            input="A patient has just called. Please greet them now.",
+            end_of_turn=True,
+        )
+        logger.info(f"[{self.clinic_id}] Sent greeting trigger to Gemini")
+
+    async def send_audio(self, mulaw_base64: str) -> None:
+        """Accept a base64-encoded μ-law chunk from Twilio and forward to Gemini."""
+        if not self.session or not self._running:
+            return
+
+        try:
+            mulaw_bytes = base64.b64decode(mulaw_base64)
+            pcm_bytes = self.converter.mulaw_to_pcm16k(mulaw_bytes)
+
+            await self.session.send(
+                input=types.LiveClientRealtimeInput(
+                    media_chunks=[
+                        types.Blob(
+                            data=pcm_bytes,
+                            mime_type="audio/pcm;rate=16000",
+                        )
+                    ]
+                ),
+                end_of_turn=False,
+            )
+        except Exception as e:
+            if self._running:
+                logger.error(f"[{self.clinic_id}] Error sending audio to Gemini: {e}")
+            # Session died — stop sending
+            self._running = False
+
+    async def start_receiving(self, send_to_twilio: Callable) -> None:
+        """Spawn a background task that reads Gemini responses."""
+        self._receive_task = asyncio.create_task(
+            self._receive_loop(send_to_twilio)
+        )
+
+    async def _receive_loop(self, send_to_twilio: Callable) -> None:
+        """Main loop reading from Gemini and dispatching audio.
+
+        receive() exits after each turn_complete, so we re-enter the
+        iterator for every new turn until the session is closed.
+        """
+        logger.info(f"[{self.clinic_id}] Receive loop started")
+        try:
+            while self._running:
+                try:
+                    async for msg in self.session.receive():
+                        if not self._running:
+                            return
+
+                        if msg.server_content:
+                            await self._handle_server_content(
+                                msg.server_content, send_to_twilio
+                            )
+
+                except Exception as inner_err:
+                    if not self._running:
+                        return
+                    logger.warning(f"[{self.clinic_id}] Receive turn error: {inner_err}")
+                    # Session-level close — stop retrying
+                    if "1008" in str(inner_err) or "closed" in str(inner_err).lower():
+                        self._running = False
+                        return
+                    await asyncio.sleep(0.1)
+
+        except asyncio.CancelledError:
+            logger.info(f"[{self.clinic_id}] Receive loop cancelled")
+        except Exception as e:
+            if self._running:
+                logger.error(f"[{self.clinic_id}] Receive loop error: {e}", exc_info=True)
+
+    async def _handle_server_content(
+        self,
+        content: types.LiveServerContent,
+        send_to_twilio: Callable,
+    ) -> None:
+        """Process model turn parts (audio and/or text)."""
+        if not content.model_turn:
+            if content.turn_complete:
+                logger.info(f"[{self.clinic_id}] Gemini turn complete")
+            return
+
+        for part in content.model_turn.parts:
+            # Audio response → convert and send to Twilio
+            if part.inline_data and part.inline_data.data:
+                try:
+                    mulaw_bytes = self.converter.pcm24k_to_mulaw8k(
+                        part.inline_data.data
+                    )
+                    mulaw_b64 = base64.b64encode(mulaw_bytes).decode("ascii")
+                    await send_to_twilio(mulaw_b64)
+                except Exception as e:
+                    logger.error(f"[{self.clinic_id}] Audio conversion error: {e}")
+
+            # Text transcript
+            if part.text:
+                self.transcript.append(
+                    {"role": "assistant", "text": part.text, "ts": datetime.utcnow().isoformat()}
+                )
+                logger.info(f"[{self.clinic_id}] Gemini text: {part.text[:120]}")
+
+    async def extract_patient_data(self) -> Dict[str, Any]:
+        """Extract structured patient data from the call transcript post-call."""
+        if not self.transcript:
+            return {}
+        data = await extract_patient_data_from_transcript(
+            self.transcript, self._api_key
+        )
+        if data:
+            self.patient_data = data
+        return data
+
+    async def close(self) -> None:
+        """Tear down the Gemini session and cancel background tasks."""
+        self._running = False
+        if self._receive_task and not self._receive_task.done():
+            self._receive_task.cancel()
+            try:
+                await self._receive_task
+            except asyncio.CancelledError:
+                pass
+        if self._session_cm:
+            try:
+                await self._session_cm.__aexit__(None, None, None)
+            except Exception:
+                pass
+            self._session_cm = None
+            self.session = None
+        logger.info(f"[{self.clinic_id}] Gemini Live session closed")
+
+    @property
+    def has_patient_data(self) -> bool:
+        return bool(self.patient_data)

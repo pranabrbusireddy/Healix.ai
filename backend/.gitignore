@@ -1,1 +1,35 @@
+# Environment variables
+.env
+.env.local
+.env.production
+.env.development
+
+# Python virtual environment
+venv/
+env/
+ENV/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Firebase credentials
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+
+# Node modules
 node_modules/
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo

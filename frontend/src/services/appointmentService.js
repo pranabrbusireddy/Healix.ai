@@ -1,206 +1,17 @@
-import { db } from './firebaseConfig';
-import {
-    collection,
-    addDoc,
-    getDocs,
-    doc,
-    updateDoc,
-    deleteDoc,
-    query,
-    orderBy,
-    where,
-    Timestamp
-} from 'firebase/firestore';
-
-const APPOINTMENTS_COLLECTION = 'confirmed_appointments';
-const PENDING_COLLECTION = 'pending_appointments';
-const TIME_SLOTS_COLLECTION = 'time_slots';
-const CALL_LOGS_COLLECTION = 'call_logs';
-
 /**
- * APPOINTMENT MANAGEMENT SERVICE
- * 
- * Handles all appointment-related operations including:
- * - Pending appointments (waiting for approval)
- * - Confirmed appointments
- * - Time slot management
- * - Call analytics
+ * Appointment Service (Legacy)
+ *
+ * Note: This service is maintained for backward compatibility with AdminDashboard.
+ * The new system uses patient inquiries instead of appointment scheduling.
+ * Most features here are deprecated or return mock data.
  */
+
+import { supabase } from './supabaseClient';
 
 export const AppointmentService = {
     // ============================================
-    // PENDING APPOINTMENTS (Waiting for Approval)
+    // TIME SLOT MANAGEMENT (Still used by AdminDashboard)
     // ============================================
-
-    async createPendingAppointment(appointmentData) {
-        try {
-            const docRef = await addDoc(collection(db, PENDING_COLLECTION), {
-                ...appointmentData,
-                status: 'pending',
-                createdAt: Timestamp.now(),
-                updatedAt: Timestamp.now()
-            });
-            console.log(`[Appointments] Pending appointment created: ${docRef.id}`);
-            return { success: true, id: docRef.id };
-        } catch (error) {
-            console.error('[Appointments] Error creating pending appointment:', error);
-            return { success: false, error: error.message };
-        }
-    },
-
-    async getPendingAppointments() {
-        try {
-            const q = query(
-                collection(db, PENDING_COLLECTION),
-                orderBy('createdAt', 'desc')
-            );
-            const snapshot = await getDocs(q);
-            return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        } catch (error) {
-            console.error('[Appointments] Error fetching pending:', error);
-            return [];
-        }
-    },
-
-    // ============================================
-    // CONFIRMED APPOINTMENTS
-    // ============================================
-
-    async approveAppointment(pendingId, appointmentData) {
-        try {
-            // Create confirmed appointment
-            const confirmedRef = await addDoc(collection(db, APPOINTMENTS_COLLECTION), {
-                ...appointmentData,
-                pendingId,
-                status: 'confirmed',
-                confirmedAt: Timestamp.now(),
-                updatedAt: Timestamp.now()
-            });
-
-            // Delete from pending
-            await deleteDoc(doc(db, PENDING_COLLECTION, pendingId));
-
-            console.log(`[Appointments] Approved: ${confirmedRef.id}`);
-            return {
-                success: true,
-                id: confirmedRef.id,
-                message: 'Appointment confirmed successfully'
-            };
-        } catch (error) {
-            console.error('[Appointments] Error approving:', error);
-            return { success: false, error: error.message };
-        }
-    },
-
-    async denyAppointment(pendingId, reason = '') {
-        try {
-            // Update status to denied before deleting (for record)
-            await updateDoc(doc(db, PENDING_COLLECTION, pendingId), {
-                status: 'denied',
-                denialReason: reason,
-                deniedAt: Timestamp.now()
-            });
-
-            // Optionally keep denied records or delete
-            // await deleteDoc(doc(db, PENDING_COLLECTION, pendingId));
-
-            console.log(`[Appointments] Denied: ${pendingId}`);
-            return { success: true, message: 'Appointment denied' };
-        } catch (error) {
-            console.error('[Appointments] Error denying:', error);
-            return { success: false, error: error.message };
-        }
-    },
-
-    async getConfirmedAppointments(filters = {}) {
-        try {
-            let q = query(
-                collection(db, APPOINTMENTS_COLLECTION),
-                orderBy('appointmentDate', 'asc')
-            );
-
-            // Apply location filter if provided
-            if (filters.location) {
-                q = query(q, where('location', '==', filters.location));
-            }
-
-            const snapshot = await getDocs(q);
-            return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        } catch (error) {
-            console.error('[Appointments] Error fetching confirmed:', error);
-            return [];
-        }
-    },
-
-    async updateAppointment(id, updates) {
-        try {
-            await updateDoc(doc(db, APPOINTMENTS_COLLECTION, id), {
-                ...updates,
-                updatedAt: Timestamp.now()
-            });
-            return { success: true };
-        } catch (error) {
-            console.error('[Appointments] Error updating:', error);
-            return { success: false, error: error.message };
-        }
-    },
-
-    // ============================================
-    // TIME SLOT MANAGEMENT
-    // ============================================
-
-    async getTimeSlots(location, date) {
-        try {
-            const q = query(
-                collection(db, TIME_SLOTS_COLLECTION),
-                where('location', '==', location),
-                where('date', '==', date)
-            );
-            const snapshot = await getDocs(q);
-
-            if (snapshot.empty) {
-                // Return default slots if none configured
-                return this.getDefaultTimeSlots();
-            }
-
-            return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        } catch (error) {
-            console.error('[Appointments] Error fetching time slots:', error);
-            return this.getDefaultTimeSlots();
-        }
-    },
-
-    async saveTimeSlots(location, date, slots) {
-        try {
-            // Delete existing slots for this date/location
-            const q = query(
-                collection(db, TIME_SLOTS_COLLECTION),
-                where('location', '==', location),
-                where('date', '==', date)
-            );
-            const existing = await getDocs(q);
-            for (const doc of existing.docs) {
-                await deleteDoc(doc.ref);
-            }
-
-            // Add new slots
-            for (const slot of slots) {
-                await addDoc(collection(db, TIME_SLOTS_COLLECTION), {
-                    location,
-                    date,
-                    time: slot.time,
-                    isAvailable: slot.isAvailable,
-                    provider: slot.provider || null,
-                    updatedAt: Timestamp.now()
-                });
-            }
-
-            return { success: true };
-        } catch (error) {
-            console.error('[Appointments] Error saving time slots:', error);
-            return { success: false, error: error.message };
-        }
-    },
 
     getDefaultTimeSlots() {
         return [
@@ -222,23 +33,79 @@ export const AppointmentService = {
     },
 
     // ============================================
-    // CALL ANALYTICS
+    // DEPRECATED - Use inquiryService instead
+    // ============================================
+
+    async createPendingAppointment(appointmentData) {
+        console.warn('AppointmentService.createPendingAppointment is deprecated. Use inquiryService.createInquiry instead.');
+        return { success: false, error: 'Deprecated - use inquiryService' };
+    },
+
+    async getPendingAppointments() {
+        console.warn('AppointmentService.getPendingAppointments is deprecated. Use inquiryService.getInquiriesByClinic instead.');
+        return [];
+    },
+
+    async approveAppointment(pendingId, appointmentData) {
+        console.warn('AppointmentService.approveAppointment is deprecated.');
+        return { success: false, error: 'Deprecated' };
+    },
+
+    async denyAppointment(pendingId, reason = '') {
+        console.warn('AppointmentService.denyAppointment is deprecated.');
+        return { success: false, error: 'Deprecated' };
+    },
+
+    async getConfirmedAppointments(filters = {}) {
+        console.warn('AppointmentService.getConfirmedAppointments is deprecated.');
+        return [];
+    },
+
+    async updateAppointment(id, updates) {
+        console.warn('AppointmentService.updateAppointment is deprecated.');
+        return { success: false, error: 'Deprecated' };
+    },
+
+    async getTimeSlots(location, date) {
+        // Return default slots
+        return this.getDefaultTimeSlots();
+    },
+
+    async saveTimeSlots(location, date, slots) {
+        console.warn('AppointmentService.saveTimeSlots is deprecated.');
+        return { success: false, error: 'Deprecated' };
+    },
+
+    // ============================================
+    // CALL ANALYTICS - Using Supabase
     // ============================================
 
     async logCall(callData) {
         try {
-            const docRef = await addDoc(collection(db, CALL_LOGS_COLLECTION), {
-                ...callData,
-                timestamp: Timestamp.now()
-            });
-            return { success: true, id: docRef.id };
+            const { data, error } = await supabase
+                .from('call_logs')
+                .insert({
+                    clinic_id: callData.clinicId,
+                    call_sid: callData.callSid,
+                    from_number: callData.fromNumber,
+                    to_number: callData.toNumber,
+                    status: callData.status,
+                    duration: callData.duration || 0,
+                    transcript: callData.transcript || []
+                })
+                .select()
+                .single();
+
+            if (error) throw error;
+
+            return { success: true, id: data.id };
         } catch (error) {
             console.error('[Appointments] Error logging call:', error);
             return { success: false, error: error.message };
         }
     },
 
-    async getCallAnalytics(period = 'week') {
+    async getCallAnalytics(period = 'week', clinicId = null) {
         try {
             const now = new Date();
             let startDate;
@@ -257,20 +124,25 @@ export const AppointmentService = {
                     startDate = new Date(now.setDate(now.getDate() - 7));
             }
 
-            const q = query(
-                collection(db, CALL_LOGS_COLLECTION),
-                where('timestamp', '>=', Timestamp.fromDate(startDate)),
-                orderBy('timestamp', 'desc')
-            );
+            let query = supabase
+                .from('call_logs')
+                .select('*')
+                .gte('created_at', startDate.toISOString())
+                .order('created_at', { ascending: false });
 
-            const snapshot = await getDocs(q);
-            const calls = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            if (clinicId) {
+                query = query.eq('clinic_id', clinicId);
+            }
+
+            const { data, error } = await query;
+
+            if (error) throw error;
 
             return {
-                total: calls.length,
-                calls,
-                byDay: this.groupByDay(calls),
-                byLocation: this.groupByLocation(calls)
+                total: data.length,
+                calls: data,
+                byDay: this.groupByDay(data),
+                byLocation: this.groupByLocation(data)
             };
         } catch (error) {
             console.error('[Appointments] Error fetching analytics:', error);
@@ -280,7 +152,7 @@ export const AppointmentService = {
 
     groupByDay(calls) {
         return calls.reduce((acc, call) => {
-            const date = call.timestamp?.toDate?.()?.toDateString?.() || 'Unknown';
+            const date = new Date(call.created_at).toDateString();
             acc[date] = (acc[date] || 0) + 1;
             return acc;
         }, {});
@@ -288,34 +160,32 @@ export const AppointmentService = {
 
     groupByLocation(calls) {
         return calls.reduce((acc, call) => {
-            const location = call.location || 'Unknown';
+            const location = call.clinic_id || 'Unknown';
             acc[location] = (acc[location] || 0) + 1;
             return acc;
         }, {});
     },
 
     // ============================================
-    // COMBINED STATS FOR DASHBOARD
+    // DASHBOARD STATS
     // ============================================
 
-    async getDashboardStats() {
+    async getDashboardStats(clinicId = null) {
         try {
-            const [pending, confirmed, todayCalls, weekCalls, monthCalls] = await Promise.all([
-                this.getPendingAppointments(),
-                this.getConfirmedAppointments(),
-                this.getCallAnalytics('day'),
-                this.getCallAnalytics('week'),
-                this.getCallAnalytics('month')
+            const [todayCalls, weekCalls, monthCalls] = await Promise.all([
+                this.getCallAnalytics('day', clinicId),
+                this.getCallAnalytics('week', clinicId),
+                this.getCallAnalytics('month', clinicId)
             ]);
 
             return {
-                pendingCount: pending.length,
-                confirmedCount: confirmed.length,
+                pendingCount: 0,
+                confirmedCount: 0,
                 callsToday: todayCalls.total,
                 callsThisWeek: weekCalls.total,
                 callsThisMonth: monthCalls.total,
-                pending,
-                confirmed,
+                pending: [],
+                confirmed: [],
                 recentCalls: weekCalls.calls.slice(0, 20)
             };
         } catch (error) {

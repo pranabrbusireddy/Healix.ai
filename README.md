@@ -1,243 +1,375 @@
-# Dental Voice Assistant
+# MayaDental - Dual-Clinic Voice Agent System
 
-A professional AI-powered dental voice assistant with real-time conversation, appointment scheduling, and admin dashboard.
+AI-powered voice agent for collecting patient information for Reddington Dental and Belle Mead Dental.
 
-## 🚀 Features
+---
 
-- **Intelligent Conversation**: Powered by Gemini 3 Flash for natural, context-aware dialogue
-- **High-Quality Voice**: Gemini 3 Pro TTS for professional, warm voice responses
-- **Multi-Agent System**: Orchestrator coordinates specialized agents for name validation, insurance checking, patient management, and scheduling
-- **Real-Time Simulation**: Test the assistant with voice or text input
-- **Admin Dashboard**: View call history, analytics, and patient interactions
-- **Premium UI**: Modern, glassmorphic dark mode design with Tailwind CSS
+## Overview
 
-## 📋 Prerequisites
+MayaDental is a complete dual-clinic patient inquiry system featuring:
+- **Voice Agent (Maya)** - AI-powered phone assistant for collecting patient information
+- **Three Separate Portals** - Reddington Admin, Belle Mead Admin, Developer Admin
+- **Complete Data Isolation** - Firestore security rules ensure clinic data separation
+- **Email Notifications** - Automated clinic notifications via SendGrid
+- **Twilio Integration** - 5-ring delay before voice agent activation
+- **In-Portal Testing** - Test voice agents and chat bots before going live
 
-- Python 3.10+
-- Node.js 18+
-- Supabase account (free tier works)
-- Google Gemini API key
+**Key Feature:** Voice agents collect patient data only - they DO NOT schedule appointments. All scheduling is handled manually by clinic staff after receiving patient information.
 
-## 🛠️ Setup
+---
 
-### 1. Database Setup (Supabase)
+## Quick Start
 
-1. Create a free Supabase project at [supabase.com](https://supabase.com)
-2. Go to SQL Editor and run the schema:
-   ```bash
-   # Copy the contents of backend/schema.sql into Supabase SQL Editor and execute
-   ```
-3. Note your Supabase URL and Service Key (found in Project Settings → API)
+### Prerequisites
 
-### 2. Backend Setup
+- Node.js 18+ and npm
+- Python 3.8+
+- Firebase project
+- Twilio account with phone numbers
+- SendGrid account
 
+### Installation
+
+**1. Clone repository:**
 ```bash
-# Navigate to project root
-cd DentalVoice
-
-# Create virtual environment
-python3 -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
-# Install dependencies
-pip install -r backend/requirements.txt
-
-# Configure environment variables
-# Edit backend/.env and add:
-SUPABASE_URL=your_supabase_url
-SUPABASE_KEY=your_supabase_service_key
-GEMINI_API_KEY=your_gemini_api_key
-
-# Start backend server
-uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+git clone https://github.com/your-repo/MayaDental.git
+cd MayaDental
 ```
 
-### 3. Frontend Setup
-
+**2. Install frontend dependencies:**
 ```bash
-# In a new terminal
 cd frontend
-
-# Install dependencies
 npm install
+```
 
-# Configure environment (optional)
-# Edit frontend/.env:
-VITE_API_URL=http://localhost:8000
+**3. Install backend dependencies:**
+```bash
+cd ../backend
+python3 -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+pip install -r requirements.txt
+```
 
-# Start development server
+**4. Configure environment variables:**
+
+Create `backend/.env` from template:
+```bash
+cp .env.example .env
+# Edit .env with your credentials
+```
+
+Create `frontend/.env` from template:
+```bash
+cp .env.example .env
+# Edit .env with your Firebase config
+```
+
+**5. Run migration script:**
+```bash
+cd backend
+node scripts/migrate_to_dual_clinic.js
+```
+
+This creates:
+- Clinic documents (reddington, belle_mead)
+- Initial users (reddington_admin, bellemead_admin, developer)
+- Voice flow configs
+
+**6. Start development servers:**
+
+Terminal 1 (Backend):
+```bash
+cd backend
+source venv/bin/activate
+uvicorn main:app --reload --port 8000
+```
+
+Terminal 2 (Frontend):
+```bash
+cd frontend
 npm run dev
 ```
 
-### 4. Access the Application
+**7. Access application:**
+- Frontend: http://localhost:5173
+- Backend API: http://localhost:8000
+- API Docs: http://localhost:8000/docs
 
-- **Simulation**: http://localhost:5173/simulation
-- **Dashboard**: http://localhost:5173/dashboard
-- **API Docs**: http://localhost:8000/docs
+---
 
-## 🏗️ Architecture
+## Features
 
-### Backend (Python + FastAPI)
+### 1. Three Separate Login Portals
+
+**Reddington Dental Portal:**
+- Access only Reddington patient data
+- View analytics for Reddington clinic
+- Test voice agent in portal
+- View read-only voice script
+
+**Belle Mead Dental Portal:**
+- Access only Belle Mead patient data
+- View analytics for Belle Mead clinic
+- Test voice agent in portal
+- View read-only voice script
+
+**Developer Admin Portal:**
+- Access both clinics' data
+- Clinic switcher dropdown
+- Edit voice scripts for both clinics
+- View security logs
+- System health monitoring
+
+### 2. Voice Agent (Maya)
+
+**Capabilities:**
+- Greets caller with clinic name
+- Collects patient information:
+  - Full name (with spelling verification)
+  - Phone number
+  - Email address (with spelling verification)
+  - Insurance provider
+  - Reason for visit
+- Professional and empathetic tone
+- Saves data to Firestore
+- Triggers email notification
+
+**Limitations:**
+- **Does NOT schedule appointments**
+- **Does NOT check availability**
+- **Does NOT book time slots**
+
+**Purpose:** Data collection only. Clinic staff schedules appointments manually after receiving patient information via email.
+
+### 3. Twilio Integration
+
+**Call Flow:**
+1. Patient calls clinic Twilio number
+2. Phone rings for 5 rings (~25 seconds)
+3. If unanswered, Maya (voice agent) activates
+4. Maya collects patient information
+5. Data saved with clinic ID
+6. Email notification sent to clinic
+
+### 4. Email Notifications
+
+**Automatic Notifications:**
+- Triggered when patient inquiry is saved
+- Sent to clinic-specific email address
+- Professional HTML template
+- Includes all patient data
+- Call metadata (duration, timestamp)
+
+### 5. Data Isolation
+
+**Firestore Security Rules:**
+- All documents have `clinicId` field
+- Clinic admins can only access own clinic data
+- Developer admin can access all data
+- Enforced at database level (server-side)
+
+### 6. In-Portal Testing
+
+**Clinic Admin Testing Tab:**
+- Test voice agent before deployment
+- Test chat bot functionality
+- Test mode marks data as test data
+- Separate view excludes test data from production
+
+---
+
+## User Roles
+
+### Clinic Admin
+**Permissions:**
+- View own clinic's patient inquiries
+- Update inquiry status (new → contacted → scheduled)
+- View analytics for own clinic
+- Test voice agent in portal
+- View voice script (read-only)
+
+### Developer Admin
+**Permissions:**
+- View both clinics' data
+- Edit voice scripts for both clinics
+- View security logs
+- Switch between clinics
+- View system health
+- Access all functionality
+
+---
+
+## Initial Setup
+
+### Default User Accounts
+
+Created by migration script:
 
 ```
-backend/
-├── main.py                 # FastAPI application & endpoints
-├── agents/
-│   ├── orchestrator.py     # Main conversation orchestrator
-│   ├── knowledge_base.py   # Keyword detection & triage
-│   └── subagents/
-│       ├── name_agent.py       # Name validation & confirmation
-│       ├── patient_agent.py    # Patient lookup & creation
-│       ├── insurance_agent.py  # Insurance verification
-│       └── scheduler_agent.py  # Appointment scheduling
-└── services/
-    ├── gemini_service.py   # Gemini 3 Pro/Flash integration
-    └── supabase_client.py  # Database operations
+Username: reddington_admin
+Password: temp_password_123
+Role: clinic_admin
+Clinic: Reddington Dental
+
+Username: bellemead_admin
+Password: temp_password_123
+Role: clinic_admin
+Clinic: Belle Mead Dental
+
+Username: developer
+Password: dev_password_123
+Role: developer_admin
+Clinic: None (can access both)
 ```
 
-### Frontend (React + Vite + Tailwind)
+**IMPORTANT:** Change these passwords immediately after first login!
+
+---
+
+## Documentation
+
+### 📖 Essential Guides
+
+**Start Here:**
+- **[QUICK_REFERENCE.md](QUICK_REFERENCE.md)** - ⭐ Quick reference card with essential commands
+- **[README.md](README.md)** - This file - project overview and quick start
+
+**Setup & Deployment:**
+- **[PRE_DEPLOYMENT_VERIFICATION.md](PRE_DEPLOYMENT_VERIFICATION.md)** - System readiness checklist
+- **[DEPLOYMENT.md](DEPLOYMENT.md)** - Step-by-step production deployment guide
+- **[PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md)** - 150+ production deployment items
+
+**Testing & Quality:**
+- **[TESTING_GUIDE.md](TESTING_GUIDE.md)** - 50+ comprehensive test cases
+- **[SECURITY_AUDIT.md](SECURITY_AUDIT.md)** - 60+ security checks and HIPAA compliance
+
+**Reference:**
+- **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** - 40+ common issues and solutions
+- **[FIRESTORE_SCHEMA.md](FIRESTORE_SCHEMA.md)** - Complete database schema documentation
+- **[CHANGELOG.md](CHANGELOG.md)** - Complete project history and changes
+
+**Project Documentation:**
+- **[PROJECT_COMPLETE.md](PROJECT_COMPLETE.md)** - Project completion summary
+- **[WEEK7_COMPLETION_SUMMARY.md](WEEK7_COMPLETION_SUMMARY.md)** - Implementation summary
+- **[WEEK4_SETUP.md](WEEK4_SETUP.md)** - Email and Twilio integration setup
+
+### 🛠️ Helper Scripts
+
+- **`dev-setup.sh`** - Automated development environment setup
+- **`backend/scripts/check_environment.py`** - Environment validation
+- **`backend/scripts/migrate_to_dual_clinic.js`** - Database migration
+
+---
+
+## Tech Stack
+
+**Frontend:**
+- React 18
+- Vite
+- Firebase SDK
+- Lucide React (icons)
+- Tailwind CSS
+
+**Backend:**
+- Python 3.8+
+- FastAPI
+- Firebase Admin SDK
+- Twilio SDK
+- SendGrid SDK
+- Google Gemini API
+
+**Infrastructure:**
+- Firebase/Firestore (database)
+- Twilio (phone numbers, voice streaming)
+- SendGrid (email notifications)
+- Google Gemini (AI voice agent)
+
+---
+
+## Development
+
+### Project Structure
 
 ```
-frontend/src/
-├── App.jsx                 # Main app with routing
-├── pages/
-│   ├── Simulation.jsx      # Voice/text chat interface
-│   └── Dashboard.jsx       # Admin analytics & history
-└── services/
-    └── api.js              # Backend API client
+MayaDental/
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── services/
+│   │   ├── context/
+│   │   └── config/
+│   └── package.json
+├── backend/
+│   ├── routes/
+│   ├── services/
+│   ├── middleware/
+│   ├── config/
+│   ├── scripts/
+│   └── requirements.txt
+├── firestore.rules
+├── TESTING_GUIDE.md
+├── DEPLOYMENT.md
+├── SECURITY_AUDIT.md
+└── README.md
 ```
 
-### Database Schema (Supabase/PostgreSQL)
+---
 
-- **patients**: Patient records with insurance & contact info
-- **calls**: Complete call transcripts and metadata
-- **appointments**: Appointment tracking (Calendly integration)
-- **knowledge_base**: Dental conditions & keyword detection
-- **agent_interactions**: Agent performance analytics
-- **insurance_providers**: Accepted insurance list
+## Security
 
-See `backend/schema.sql` for complete schema.
+### HIPAA Compliance
 
-## 🤖 Agent System
+- ✅ Data encrypted at rest (Firestore)
+- ✅ Data encrypted in transit (HTTPS/WSS)
+- ✅ Access logging enabled
+- ✅ Role-based access control
+- ✅ Session timeout (24 hours)
+- ✅ Password hashing (bcrypt)
+- ✅ Data isolation (Firestore rules)
 
-### Orchestrator
-Routes conversation flow, manages state, and coordinates sub-agents.
+**See [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for complete security review.**
 
-### Sub-Agents
-1. **Name Agent**: Validates full name, handles spelling confirmation, collects email
-2. **Patient Agent**: Checks existing patient records, creates new patient profiles
-3. **Insurance Agent**: Verifies insurance information
-4. **Scheduler Agent**: Coordinates appointment scheduling via Calendly
+---
 
-### Knowledge Base
-Detects keywords for emergency triage (pain, bleeding, broken) and routes accordingly.
+## Deployment
 
-## 🔑 Environment Variables
+See [DEPLOYMENT.md](DEPLOYMENT.md) for complete deployment instructions.
 
-### Backend (`backend/.env`)
-```bash
-SUPABASE_URL=your_supabase_project_url
-SUPABASE_KEY=your_supabase_service_role_key
-GEMINI_API_KEY=your_google_gemini_api_key
-```
+**Quick Deploy:**
 
-### Frontend (`frontend/.env`)
-```bash
-VITE_API_URL=http://localhost:8000
-```
+1. **Backend:** Deploy to Railway, Google Cloud Run, or self-hosted
+2. **Frontend:** Deploy to Vercel, Netlify, or Firebase Hosting
+3. **Configure Twilio webhooks** with production URLs
+4. **Deploy Firestore rules:** `firebase deploy --only firestore:rules`
 
-## 📊 API Endpoints
+---
 
-- `POST /chat` - Send message to AI assistant
-- `POST /tts` - Generate speech from text (Gemini 3 Pro)
-- `POST /reset` - Reset conversation
-- `GET /history` - Get call history and stats
-- `GET /` - Health check
+## Troubleshooting
 
-See full API docs at http://localhost:8000/docs
+### Common Issues
 
-## 🎨 UI Features
+**Issue:** Twilio webhook returns 404
+- **Solution:** Verify PUBLIC_URL in backend .env matches deployed URL
 
-- **Glassmorphic Design**: Modern, premium dark mode
-- **Voice Input**: Web Speech API for voice commands
-- **TTS Output**: High-quality Gemini 3 Pro voice responses
-- **Real-time Updates**: Live conversation flow
-- **Analytics Dashboard**: Call metrics, patient stats, transcript search
+**Issue:** Email not sending
+- **Solution:** Check SendGrid API key and sender verification
 
-## 🧪 Testing
+**Issue:** Firestore permission denied
+- **Solution:** Verify security rules are deployed
 
-### Simulation Test Flow
+**Issue:** Voice agent not responding
+- **Solution:** Check Gemini API key is valid and has quota
 
-1. Navigate to `/simulation`
-2. Say or type: "I have a broken tooth and it hurts"
-3. Agent detects emergency and asks for name
-4. Provide: "John Smith"
-5. Confirm spelling: "Yes"
-6. Provide email: "john@example.com"
-7. Agent checks patient database
-8. If new: asks for insurance
-9. Directs to appointment scheduling
+---
 
-### Dashboard Test
+## Contact
 
-1. Navigate to `/dashboard`
-2. View total calls, new patients
-3. Search transcripts
-4. Review conversation history
+**Developer:** Claude Sonnet 4.5
+**Project:** MayaDental Dual-Clinic System
+**Status:** Production Ready (pending deployment)
 
-## 📝 Gemini 3 Integration
+---
 
-This project uses the latest Gemini 3 audio APIs:
-
-- **Gemini 3 Flash**: Fast conversational AI with minimal latency
-- **Gemini 3 Pro**: High-quality TTS with natural prosody control
-- **Voice Options**: Aoede (default female), Charon, Kore, Fenrir, Puck
-
-See `geminipro.md` for detailed implementation reference.
-
-## 📧 Contact
-
-For questions or issues, contact: mayadentalai@gmail.com
-
-## 🔐 Security Notes
-
-- Never commit `.env` files
-- Use Supabase RLS policies for production
-- Rotate API keys regularly
-- Encrypt sensitive data at rest
-- Use HTTPS in production
-
-## 🚀 Deployment
-
-### Backend (Render/Railway)
-```bash
-# Set environment variables in platform dashboard
-# Deploy from backend/ directory
-```
-
-### Frontend (Vercel/Netlify)
-```bash
-# Set VITE_API_URL to production backend URL
-npm run build
-# Deploy dist/ directory
-```
-
-### Database
-- Supabase handles hosting automatically
-- Configure RLS policies for multi-tenant access
-
-## 📚 Documentation
-
-- Implementation Plan: `.gemini/antigravity/brain/.../implementation_plan.md`
-- Task List: `.gemini/antigravity/brain/.../task.md`
-- Walkthrough: `.gemini/antigravity/brain/.../walkthrough.md`
-- Gemini Reference: `geminipro.md`
-
-## 🤝 Contributing
-
-For questions, issues, or collaboration inquiries, contact: mayadentalai@gmail.com
-
-## 📄 License
-
-Proprietary - All rights reserved
-# mayadentalainew
+**Last Updated:** 2026-01-29
+**Version:** 1.0.0
+**System Status:** ✅ Ready for Production Deployment

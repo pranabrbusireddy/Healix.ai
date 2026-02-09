@@ -1,0 +1,191 @@
+"""
+Backend Supabase Service
+Server-side database operations using the service role key.
+Used by Twilio webhook handlers to persist patient inquiries and call logs.
+"""
+
+import os
+import logging
+from datetime import datetime, timezone
+from typing import Dict, Optional, Any
+
+from supabase import create_client, Client
+
+logger = logging.getLogger(__name__)
+
+
+class SupabaseService:
+    """Server-side Supabase client for writing patient data and call logs."""
+
+    def __init__(self):
+        url = os.getenv("SUPABASE_URL")
+        # Try service key first, then anon key
+        key = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_ANON_KEY")
+
+        self.client: Optional[Client] = None
+
+        if not url or not key:
+            logger.warning("Supabase credentials not configured — database writes will fail")
+            return
+
+        # Try each key — service key may be invalid format
+        for key_name in ["SUPABASE_SERVICE_KEY", "SUPABASE_ANON_KEY"]:
+            candidate = os.getenv(key_name)
+            if not candidate:
+                continue
+            try:
+                self.client = create_client(url, candidate)
+                logger.info(f"Supabase client initialised with {key_name}")
+                return
+            except Exception as e:
+                logger.warning(f"Supabase init with {key_name} failed: {e}")
+
+        logger.error("Could not initialise Supabase client with any available key")
+
+    # ------------------------------------------------------------------ #
+    # Patient Inquiries
+    # ------------------------------------------------------------------ #
+
+    async def save_patient_inquiry(
+        self,
+        clinic_id: str,
+        patient_data: Dict[str, Any],
+        call_sid: Optional[str] = None,
+        call_source: str = "twilio_voice",
+        transcript: Optional[list] = None,
+    ) -> Dict[str, Any]:
+        """
+        Insert a new patient inquiry row.
+
+        Returns the inserted row dict on success, or raises.
+        """
+        if not self.client:
+            raise RuntimeError("Supabase client not initialised")
+
+        now = datetime.now(timezone.utc).isoformat()
+        row = {
+            "clinic_id": clinic_id,
+            "first_name": patient_data.get("firstName", ""),
+            "last_name": patient_data.get("lastName", ""),
+            "email": patient_data.get("email", ""),
+            "phone_number": patient_data.get("phoneNumber", ""),
+            "insurance_provider": patient_data.get("insuranceProvider", ""),
+            "reason_for_visit": patient_data.get("reasonForVisit", ""),
+            "status": "new",
+            "source": call_source,
+            "call_sid": call_sid,
+            "transcript": transcript,
+            "email_sent": False,
+            "is_test": False,
+            "created_at": now,
+            "updated_at": now,
+        }
+
+        result = self.client.table("patient_inquiries").insert(row).execute()
+        logger.info(f"[{clinic_id}] Saved patient inquiry for {row['first_name']}")
+        return result.data[0] if result.data else row
+
+    # ------------------------------------------------------------------ #
+    # Call Logs
+    # ------------------------------------------------------------------ #
+
+    async def save_call_log(
+        self,
+        clinic_id: str,
+        call_sid: str,
+        from_number: str,
+        to_number: str,
+        duration_seconds: float = 0,
+        status: str = "completed",
+        transcript: Optional[list] = None,
+        patient_data_collected: bool = False,
+    ) -> Dict[str, Any]:
+        """Insert a call log row."""
+        if not self.client:
+            raise RuntimeError("Supabase client not initialised")
+
+        now = datetime.now(timezone.utc).isoformat()
+        row = {
+            "clinic_id": clinic_id,
+            "call_sid": call_sid,
+            "from_number": from_number,
+            "to_number": to_number,
+            "duration": int(duration_seconds),
+            "status": status,
+            "transcript": transcript,
+            "created_at": now,
+        }
+
+        result = self.client.table("call_logs").insert(row).execute()
+        logger.info(f"[{clinic_id}] Saved call log {call_sid}")
+        return result.data[0] if result.data else row
+
+    # ------------------------------------------------------------------ #
+    # Email Log
+    # ------------------------------------------------------------------ #
+
+    async def log_email_sent(
+        self,
+        clinic_id: str,
+        inquiry_id: Optional[str],
+        recipient_email: str,
+        status: str = "sent",
+        message_id: Optional[str] = None,
+    ) -> None:
+        """Record that an email notification was dispatched."""
+        if not self.client:
+            return
+
+        row = {
+            "clinic_id": clinic_id,
+            "inquiry_id": inquiry_id,
+            "recipient_email": recipient_email,
+            "status": status,
+            "message_id": message_id,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        try:
+            self.client.table("email_logs").insert(row).execute()
+        except Exception as e:
+            logger.error(f"[{clinic_id}] Failed to log email: {e}")
+
+    # ------------------------------------------------------------------ #
+    # Update helpers
+    # ------------------------------------------------------------------ #
+
+    async def mark_email_sent(self, inquiry_id: str) -> None:
+        """Mark a patient inquiry as having its notification email sent."""
+        if not self.client:
+            return
+        try:
+            self.client.table("patient_inquiries").update(
+                {"email_sent": True, "updated_at": datetime.now(timezone.utc).isoformat()}
+            ).eq("id", inquiry_id).execute()
+        except Exception as e:
+            logger.error(f"Failed to mark inquiry {inquiry_id} email_sent: {e}")
+
+    async def update_call_status(self, call_sid: str, status: str, duration: int = 0) -> None:
+        """Update call log status from Twilio status callback."""
+        if not self.client:
+            return
+        try:
+            self.client.table("call_logs").update(
+                {"status": status, "duration": duration}
+            ).eq("call_sid", call_sid).execute()
+        except Exception as e:
+            logger.error(f"Failed to update call {call_sid}: {e}")
+
+
+# ------------------------------------------------------------------ #
+# Singleton
+# ------------------------------------------------------------------ #
+
+_supabase_service: Optional[SupabaseService] = None
+
+
+def get_supabase_service() -> SupabaseService:
+    global _supabase_service
+    if _supabase_service is None:
+        _supabase_service = SupabaseService()
+    return _supabase_service
