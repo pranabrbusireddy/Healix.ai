@@ -3,7 +3,7 @@
    Cryptix-inspired design with silver glow theme
    =================================================== */
 
-/* CSS Variables */
+/* CSS Variables - Dark Theme (Default) */
 :root {
     --silver-glow-light: #E8E8E8;
     --silver-glow-primary: #C0C0C0;
@@ -16,6 +16,18 @@
     --text-muted: #666666;
     --border-subtle: rgba(255, 255, 255, 0.1);
     --blue-glow: rgba(59, 130, 246, 0.15);
+}
+
+/* Light Theme Variables */
+[data-theme="light"] {
+    --bg-dark: #FAFBFE;
+    --bg-card: rgba(252, 252, 245, 0.9);
+    --bg-card-hover: rgba(255, 255, 248, 0.95);
+    --text-primary: #18181b;
+    --text-secondary: #52525b;
+    --text-muted: #a1a1aa;
+    --border-subtle: rgba(0, 0, 0, 0.1);
+    --blue-glow: rgba(8, 145, 178, 0.12);
 }
 
 /* ===================================================

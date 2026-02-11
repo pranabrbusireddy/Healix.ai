@@ -147,7 +147,7 @@ const navLinks = [
 ];
 
 export default function HomePage() {
-    const { themeName, toggleTheme } = useTheme();
+    const { theme, themeName, toggleTheme } = useTheme();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [currentTestimonial, setCurrentTestimonial] = useState(0);
     const [openFaq, setOpenFaq] = useState(null);
@@ -177,7 +177,7 @@ export default function HomePage() {
     };
 
     return (
-        <div className="home-page">
+        <div className="home-page" style={{ background: theme.bgPrimary, color: theme.textPrimary }}>
             {/* Ambient glow effects */}
             <div className="ambient-glow ambient-glow-top-left" />
             <div className="ambient-glow ambient-glow-bottom-right" />
@@ -192,16 +192,19 @@ export default function HomePage() {
             </div>
 
             {/* Navigation */}
-            <nav className={`navbar ${scrolled ? 'navbar-scrolled' : ''}`}>
+            <nav className={`navbar ${scrolled ? 'navbar-scrolled' : ''}`} style={{
+                backgroundColor: `${themeName === 'dark' ? 'rgba(0, 0, 0, 0.8)' : 'rgba(255, 255, 255, 0.8)'}`,
+                borderBottom: `1px solid ${theme.border}`
+            }}>
                 <div className="navbar-container">
-                    <Link to="/" className="navbar-logo">
+                    <Link to="/" className="navbar-logo" style={{ color: theme.textPrimary }}>
                         Maya<span className="logo-dot">.</span>
                     </Link>
 
                     {/* Desktop Nav */}
                     <div className="navbar-links">
                         {navLinks.map((link) => (
-                            <a key={link.href} href={link.href} className="nav-link">
+                            <a key={link.href} href={link.href} className="nav-link" style={{ color: theme.textSecondary }}>
                                 {link.label}
                             </a>
                         ))}
@@ -235,12 +238,16 @@ export default function HomePage() {
 
                 {/* Mobile Nav */}
                 {mobileMenuOpen && (
-                    <div className="mobile-nav">
+                    <div className="mobile-nav" style={{
+                        backgroundColor: themeName === 'dark' ? 'rgba(0, 0, 0, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+                        borderTop: `1px solid ${theme.border}`
+                    }}>
                         {navLinks.map((link) => (
                             <a
                                 key={link.href}
                                 href={link.href}
                                 className="mobile-nav-link"
+                                style={{ color: theme.textSecondary }}
                                 onClick={() => setMobileMenuOpen(false)}
                             >
                                 {link.label}
@@ -251,6 +258,11 @@ export default function HomePage() {
                         <button
                             onClick={toggleTheme}
                             className="theme-toggle-btn mobile-theme-toggle"
+                            style={{
+                                backgroundColor: `${theme.accentPrimary}15`,
+                                color: theme.accentPrimary,
+                                borderColor: `${theme.accentPrimary}30`
+                            }}
                         >
                             {themeName === 'dark' ? (
                                 <>
