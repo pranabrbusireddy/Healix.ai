@@ -16,8 +16,11 @@ import {
     ArrowUpRight,
     Star,
     Menu,
-    X
+    X,
+    Sun,
+    Moon
 } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import DemoAgent from './DemoAgent';
 import './HomePage.css';
 
@@ -144,15 +147,18 @@ const navLinks = [
 ];
 
 export default function HomePage() {
+    const { themeName, toggleTheme } = useTheme();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [currentTestimonial, setCurrentTestimonial] = useState(0);
     const [openFaq, setOpenFaq] = useState(null);
     const [scrolled, setScrolled] = useState(false);
+    const [scrollY, setScrollY] = useState(0);
 
-    // Handle scroll for navbar
+    // Handle scroll for navbar and parallax effect
     useEffect(() => {
         const handleScroll = () => {
             setScrolled(window.scrollY > 50);
+            setScrollY(window.scrollY);
         };
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
@@ -176,13 +182,13 @@ export default function HomePage() {
             <div className="ambient-glow ambient-glow-top-left" />
             <div className="ambient-glow ambient-glow-bottom-right" />
 
-            {/* Floating orbs - animated background elements */}
-            <div className="floating-orbs">
-                <div className="floating-orb orb-1" />
-                <div className="floating-orb orb-2" />
-                <div className="floating-orb orb-3" />
-                <div className="floating-orb orb-4" />
-                <div className="floating-orb orb-5" />
+            {/* Medical plus signs with parallax scrolling */}
+            <div className="floating-particles">
+                <div className="particle plus-1" style={{ transform: `translateY(${scrollY * 0.25}px)` }}>➕</div>
+                <div className="particle plus-2" style={{ transform: `translateY(${scrollY * 0.3}px)` }}>➕</div>
+                <div className="particle plus-3" style={{ transform: `translateY(${scrollY * 0.2}px)` }}>➕</div>
+                <div className="particle plus-4" style={{ transform: `translateY(${scrollY * 0.35}px)` }}>➕</div>
+                <div className="particle plus-5" style={{ transform: `translateY(${scrollY * 0.28}px)` }}>➕</div>
             </div>
 
             {/* Navigation */}
@@ -200,6 +206,19 @@ export default function HomePage() {
                             </a>
                         ))}
                     </div>
+
+                    {/* Theme Toggle Button */}
+                    <button
+                        onClick={toggleTheme}
+                        className="theme-toggle-btn"
+                        title={`Switch to ${themeName === 'dark' ? 'light' : 'dark'} mode`}
+                    >
+                        {themeName === 'dark' ? (
+                            <Sun size={20} />
+                        ) : (
+                            <Moon size={20} />
+                        )}
+                    </button>
 
                     <Link to="/auth" className="cta-button navbar-cta">
                         Get Started <ArrowUpRight size={18} />
@@ -227,6 +246,25 @@ export default function HomePage() {
                                 {link.label}
                             </a>
                         ))}
+
+                        {/* Mobile Theme Toggle */}
+                        <button
+                            onClick={toggleTheme}
+                            className="theme-toggle-btn mobile-theme-toggle"
+                        >
+                            {themeName === 'dark' ? (
+                                <>
+                                    <Sun size={20} />
+                                    <span>Light Mode</span>
+                                </>
+                            ) : (
+                                <>
+                                    <Moon size={20} />
+                                    <span>Dark Mode</span>
+                                </>
+                            )}
+                        </button>
+
                         <Link
                             to="/auth"
                             className="cta-button mobile-cta"

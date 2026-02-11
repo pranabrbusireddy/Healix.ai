@@ -60,83 +60,104 @@
             transparent 70%);
 }
 
-/* Floating Orbs - Animated Background */
-.floating-orbs {
+/* Medical Plus Signs - Animated Background */
+.floating-particles {
     position: fixed;
     top: 0;
     left: 0;
     width: 100%;
     height: 100%;
     pointer-events: none;
-    z-index: 0;
+    z-index: 1;
     overflow: hidden;
 }
 
-.floating-orb {
+.particle {
     position: absolute;
-    border-radius: 50%;
-    background: radial-gradient(circle at 30% 30%,
-            rgba(192, 192, 192, 0.15) 0%,
-            rgba(192, 192, 192, 0.08) 40%,
-            transparent 70%);
-    filter: blur(40px);
+    font-size: 48px;
+    opacity: 0.4;
+    color: #E8E8E8;
+    filter: drop-shadow(0 0 20px rgba(192, 192, 192, 0.6));
+    transition: transform 0.1s ease-out;
 }
 
-.orb-1 {
-    width: 300px;
-    height: 300px;
-    left: 10%;
-    top: 20%;
-    animation: floatUpDown 8s ease-in-out infinite;
+/* Medical Plus Positions */
+.plus-1 {
+    left: 12%;
+    top: 18%;
+    font-size: 52px;
+    animation: floatRotate 9s ease-in-out infinite, pulse 4s ease-in-out infinite;
+    opacity: 0.5;
 }
 
-.orb-2 {
-    width: 200px;
-    height: 200px;
-    right: 15%;
-    top: 40%;
-    animation: floatUpDown 10s ease-in-out infinite;
+.plus-2 {
+    right: 18%;
+    top: 30%;
+    font-size: 44px;
+    animation: floatRotate 11s ease-in-out infinite, pulse 5s ease-in-out infinite;
     animation-delay: -2s;
+    opacity: 0.45;
 }
 
-.orb-3 {
-    width: 250px;
-    height: 250px;
-    left: 50%;
-    top: 60%;
-    animation: floatUpDown 12s ease-in-out infinite;
+.plus-3 {
+    left: 65%;
+    top: 55%;
+    font-size: 50px;
+    animation: floatRotate 10s ease-in-out infinite, pulse 4.5s ease-in-out infinite;
     animation-delay: -4s;
+    opacity: 0.5;
 }
 
-.orb-4 {
-    width: 180px;
-    height: 180px;
-    right: 30%;
-    top: 10%;
-    animation: floatUpDown 9s ease-in-out infinite;
-    animation-delay: -1s;
-}
-
-.orb-5 {
-    width: 220px;
-    height: 220px;
+.plus-4 {
     left: 25%;
-    top: 80%;
-    animation: floatUpDown 11s ease-in-out infinite;
-    animation-delay: -3s;
+    top: 70%;
+    font-size: 46px;
+    animation: floatRotate 12s ease-in-out infinite, pulse 5.5s ease-in-out infinite;
+    animation-delay: -1s;
+    opacity: 0.42;
 }
 
-@keyframes floatUpDown {
+.plus-5 {
+    right: 28%;
+    top: 82%;
+    font-size: 48px;
+    animation: floatRotate 10.5s ease-in-out infinite, pulse 4.8s ease-in-out infinite;
+    animation-delay: -3s;
+    opacity: 0.48;
+}
+
+/* Animation Keyframes */
+@keyframes floatRotate {
 
     0%,
     100% {
-        transform: translateY(0);
-        opacity: 0.3;
+        transform: translateY(0) rotate(0deg);
+    }
+
+    25% {
+        transform: translateY(-40px) rotate(15deg);
     }
 
     50% {
-        transform: translateY(-60px);
-        opacity: 0.6;
+        transform: translateY(-70px) rotate(-15deg);
+    }
+
+    75% {
+        transform: translateY(-40px) rotate(10deg);
+    }
+}
+
+@keyframes pulse {
+
+    0%,
+    100% {
+        opacity: 0.3;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.7;
+        transform: scale(1.2);
     }
 }
 
@@ -198,6 +219,40 @@
 
 .navbar-cta {
     display: flex;
+}
+
+/* Theme Toggle Button */
+.theme-toggle-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    background: rgba(192, 192, 192, 0.1);
+    border: 1px solid rgba(192, 192, 192, 0.2);
+    border-radius: 12px;
+    color: var(--silver-glow-primary);
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.theme-toggle-btn:hover {
+    background: rgba(192, 192, 192, 0.2);
+    border-color: rgba(192, 192, 192, 0.3);
+    box-shadow: 0 0 20px rgba(192, 192, 192, 0.2);
+    transform: scale(1.05);
+}
+
+.theme-toggle-btn:active {
+    transform: scale(0.95);
+}
+
+.mobile-theme-toggle {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 1rem;
+    font-size: 0.95rem;
+    font-weight: 500;
 }
 
 .mobile-menu-btn {
