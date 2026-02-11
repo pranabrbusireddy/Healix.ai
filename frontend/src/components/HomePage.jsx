@@ -154,6 +154,15 @@ export default function HomePage() {
     const [scrolled, setScrolled] = useState(false);
     const [scrollY, setScrollY] = useState(0);
 
+    // Particle positions state
+    const [particlePositions, setParticlePositions] = useState([
+        { left: 12, top: 18 },
+        { left: 78, top: 25 },
+        { left: 45, top: 65 },
+        { left: 85, top: 72 },
+        { left: 20, top: 85 }
+    ]);
+
     // Handle scroll for navbar and parallax effect
     useEffect(() => {
         const handleScroll = () => {
@@ -163,6 +172,15 @@ export default function HomePage() {
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
+
+    // Rearrange particles on click
+    const handlePageClick = () => {
+        const newPositions = particlePositions.map(() => ({
+            left: Math.random() * 90 + 5,  // 5% to 95%
+            top: Math.random() * 85 + 10   // 10% to 95%
+        }));
+        setParticlePositions(newPositions);
+    };
 
     const nextTestimonial = () => {
         setCurrentTestimonial((prev) => (prev + 1) % testimonials.length);
@@ -177,18 +195,26 @@ export default function HomePage() {
     };
 
     return (
-        <div className="home-page" style={{ background: theme.bgPrimary, color: theme.textPrimary }}>
+        <div className="home-page" style={{ background: theme.bgPrimary, color: theme.textPrimary }} onClick={handlePageClick}>
             {/* Ambient glow effects */}
             <div className="ambient-glow ambient-glow-top-left" />
             <div className="ambient-glow ambient-glow-bottom-right" />
 
-            {/* Medical plus signs with parallax scrolling */}
+            {/* Medical plus signs with parallax scrolling and dynamic positions */}
             <div className="floating-particles">
-                <div className="particle plus-1" style={{ transform: `translateY(${scrollY * 0.25}px)` }}>➕</div>
-                <div className="particle plus-2" style={{ transform: `translateY(${scrollY * 0.3}px)` }}>➕</div>
-                <div className="particle plus-3" style={{ transform: `translateY(${scrollY * 0.2}px)` }}>➕</div>
-                <div className="particle plus-4" style={{ transform: `translateY(${scrollY * 0.35}px)` }}>➕</div>
-                <div className="particle plus-5" style={{ transform: `translateY(${scrollY * 0.28}px)` }}>➕</div>
+                {particlePositions.map((pos, index) => (
+                    <div
+                        key={index}
+                        className={`particle plus-${index + 1}`}
+                        style={{
+                            transform: `translateY(${scrollY * (0.2 + index * 0.05)}px)`,
+                            left: `${pos.left}%`,
+                            top: `${pos.top}%`
+                        }}
+                    >
+                        ➕
+                    </div>
+                ))}
             </div>
 
             {/* Navigation */}
