@@ -20,18 +20,22 @@ import {
  * Full-featured portal for clinic administrators
  */
 export default function ClinicAdminDashboard() {
-    const { user, logout, getActiveClinicId } = useAuth();
+    const { user, logout, getActiveLocationId, locations, selectedLocationId } = useAuth();
     const { theme } = useTheme();
-    const clinicId = getActiveClinicId();
+    const locationId = getActiveLocationId();
 
     const [activeTab, setActiveTab] = useState('overview');
 
-    const getClinicName = (id) => {
-        const names = {
-            'reddington': 'Reddington Dental',
-            'belle_mead': 'Belle Mead Dental'
-        };
-        return names[id] || 'Clinic';
+    // Get location name from locations array
+    const getLocationName = () => {
+        if (!locationId || !locations.length) return user?.orgName || 'Your Clinic';
+        const loc = locations.find(l => l.id === locationId);
+        return loc ? loc.name : user?.orgName || 'Your Clinic';
+    };
+
+    // Get org name
+    const getOrgName = () => {
+        return user?.orgName || 'Your Clinic';
     };
 
     const tabs = [
@@ -72,10 +76,10 @@ export default function ClinicAdminDashboard() {
                 <div className="mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                     <div>
                         <h1 className="text-2xl md:text-3xl font-bold mb-2" style={{ color: theme.textPrimary }}>
-                            {getClinicName(clinicId)}
+                            {getOrgName()}
                         </h1>
                         <p style={{ color: theme.textPrimaryMuted }}>
-                            Welcome, {user.username}
+                            Welcome, {user?.username} — {getLocationName()}
                         </p>
                     </div>
 
@@ -92,6 +96,52 @@ export default function ClinicAdminDashboard() {
                     </button>
                 </div>
 
+                {/* Pending Setup Banner */}
+                {locations.length > 0 && !locations.some(l => l.agent_status === 'active' || l.twilio_number) && (
+                    <div
+                        className="mb-6 p-4 rounded-xl flex items-start gap-3"
+                        style={{
+                            background: '#fef9c3',
+                            border: '1px solid #fde68a',
+                        }}
+                    >
+                        <div className="flex-shrink-0 mt-0.5">
+                            <svg width="20" height="20" viewBox="0 0 20 20" fill="#ca8a04"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zm0 3a1 1 0 011 1v4a1 1 0 11-2 0V6a1 1 0 011-1zm0 8a1 1 0 100 2 1 1 0 000-2z"/></svg>
+                        </div>
+                        <div>
+                            <p className="font-semibold text-sm" style={{ color: '#92400e' }}>
+                                Your clinic is being set up
+                            </p>
+                            <p className="text-sm mt-1" style={{ color: '#92400e' }}>
+                                Our team is reviewing your registration and will activate your Maya voice agent shortly.
+                                You&apos;ll receive a dedicated phone number once setup is complete.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
+                {/* Active Phone Number Display */}
+                {locations.some(l => l.twilio_number) && (
+                    <div
+                        className="mb-6 p-4 rounded-xl flex items-center gap-3"
+                        style={{
+                            background: '#dcfce7',
+                            border: '1px solid #bbf7d0',
+                        }}
+                    >
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="#16a34a"><path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"/></svg>
+                        <div>
+                            <p className="font-semibold text-sm" style={{ color: '#166534' }}>
+                                Maya is active! Your phone number: {' '}
+                                <span className="font-mono">{locations.find(l => l.twilio_number)?.twilio_number}</span>
+                            </p>
+                            <p className="text-sm mt-0.5" style={{ color: '#166534' }}>
+                                Forward your business line to this number, or share it directly with patients.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
                 {/* Tab Navigation */}
                 <div className="flex flex-wrap gap-2 mb-6">
                     {tabs.map(tab => (
@@ -103,7 +153,7 @@ export default function ClinicAdminDashboard() {
                 <div>
                     {activeTab === 'overview' && (
                         <div className="space-y-6">
-                            <ClinicAnalytics clinicId={clinicId} />
+                            <ClinicAnalytics clinicId={locationId} />
 
                             <div
                                 className="p-6 rounded-2xl"
@@ -182,7 +232,7 @@ export default function ClinicAdminDashboard() {
                             <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
                                 Patient Inquiries
                             </h2>
-                            <PatientInquiryTable clinicId={clinicId} />
+                            <PatientInquiryTable clinicId={locationId} />
                         </div>
                     )}
 
@@ -191,7 +241,7 @@ export default function ClinicAdminDashboard() {
                             <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
                                 Analytics & Performance
                             </h2>
-                            <ClinicAnalytics clinicId={clinicId} />
+                            <ClinicAnalytics clinicId={locationId} />
                         </div>
                     )}
 
@@ -218,14 +268,24 @@ export default function ClinicAdminDashboard() {
                                     <h3 className="text-lg font-semibold mb-4" style={{ color: theme.textPrimary }}>
                                         Voice Agent
                                     </h3>
-                                    <VoiceAgentLite clinicId={clinicId} testMode={true} />
+                                    <VoiceAgentLite
+                                        locationId={locationId}
+                                        clinicName={getOrgName()}
+                                        locationName={getLocationName()}
+                                        testMode={true}
+                                    />
                                 </div>
 
                                 <div>
                                     <h3 className="text-lg font-semibold mb-4" style={{ color: theme.textPrimary }}>
                                         Chat Bot
                                     </h3>
-                                    <ChatBot clinicId={clinicId} testMode={true} />
+                                    <ChatBot
+                                        locationId={locationId}
+                                        clinicName={getOrgName()}
+                                        locationName={getLocationName()}
+                                        testMode={true}
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -260,23 +320,25 @@ export default function ClinicAdminDashboard() {
                                         fontFamily: 'monospace'
                                     }}
                                 >
-                                    {/* Script will be loaded from voiceScripts.js */}
-                                    {`Voice Agent Configuration for ${getClinicName(clinicId)}
+                                    {`Voice Agent Configuration for ${getOrgName()}
+Location: ${getLocationName()}
 
 Model: gemini-2.5-flash-native-audio-preview
 Voice: Kore
-Clinic ID: ${clinicId}
+Location ID: ${locationId || 'Not set'}
 
 System Instruction:
-- Greet as Maya from ${getClinicName(clinicId)}
+- Greet as Maya from ${getOrgName()}
+- Ask caller's preferred language (11 Indian languages supported)
 - Collect patient information for callback
 - DO NOT schedule appointments
 - Data collection: name, phone, email, insurance, reason for visit
 - Professional and empathetic tone
 - Verify spelling for names and email
 
-Tools Available:
-- savePatientInquiry: Saves collected patient data
+Supported Languages:
+English, Hindi, Tamil, Telugu, Malayalam, Urdu, Kannada,
+Bengali, Marathi, Gujarati, Punjabi
 
 Full script details are managed by the development team.
 Contact your administrator for script modifications.`}

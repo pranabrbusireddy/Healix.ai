@@ -1,12 +1,13 @@
 /**
  * Authentication Service
  * Handles login, signup, and session management with Supabase Auth
+ * Multi-tenant SaaS: roles are platform_admin, org_owner, clinic_admin, staff
  */
 
 import { supabase } from './supabaseClient';
 
-// Master admin email (only this user gets master_admin role)
-const MASTER_ADMIN_EMAIL = 'ariaclinova@gmail.com';
+// Backend API base URL
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 /**
  * Login with email and password
@@ -15,7 +16,6 @@ export async function login(email, password) {
     try {
         console.log('Attempting login:', email);
 
-        // Sign in with Supabase Auth
         const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
             email,
             password
@@ -36,23 +36,19 @@ export async function login(email, password) {
             .eq('auth_id', user.id)
             .single();
 
-        // If no profile exists, create one
         if (userError || !userData) {
             console.log('No profile found, creating one...');
             userData = await createUserProfile(user);
         }
 
-        // Check if active
         if (!userData.active) {
             await supabase.auth.signOut();
             throw new Error('Account is disabled. Please contact administrator.');
         }
 
-        // Create session
         const session = createSessionObject(user, userData);
-        localStorage.setItem('maya_session', JSON.stringify(session));
+        localStorage.setItem('healix_session', JSON.stringify(session));
 
-        // Update last login
         await supabase
             .from('users')
             .update({ last_login: new Date().toISOString() })
@@ -67,13 +63,13 @@ export async function login(email, password) {
 }
 
 /**
- * Sign up a new clinic admin
+ * Sign up a new org owner
  */
-export async function signUp({ email, password, firstName, lastName, clinicName }) {
+export async function signUp({ email, password, firstName, lastName, clinicName, city, state, numLocations }) {
     try {
         console.log('Signing up new user:', email);
 
-        // Create auth user
+        // 1. Create auth user
         const { data: authData, error: authError } = await supabase.auth.signUp({
             email,
             password,
@@ -91,12 +87,33 @@ export async function signUp({ email, password, firstName, lastName, clinicName 
 
         const user = authData.user;
 
-        // Determine role
-        const role = email.toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase()
-            ? 'master_admin'
-            : 'clinic_admin';
+        // 2. Register the organization via backend API
+        let orgData = null;
+        try {
+            const res = await fetch(`${API_BASE}/api/register`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    clinicName: clinicName || `${firstName}'s Clinic`,
+                    businessEmail: email,
+                    ownerName: `${firstName} ${lastName}`,
+                    city: city || '',
+                    state: state || '',
+                    numLocations: numLocations || 1,
+                }),
+            });
 
-        // Create user profile
+            if (res.ok) {
+                orgData = await res.json();
+            } else {
+                console.error('Registration API failed:', await res.text());
+            }
+        } catch (regErr) {
+            console.error('Registration API error:', regErr);
+        }
+
+        // 3. Create user profile linked to the org
+        const role = 'org_owner';
         const profile = {
             auth_id: user.id,
             email: email,
@@ -104,7 +121,8 @@ export async function signUp({ email, password, firstName, lastName, clinicName 
             first_name: firstName,
             last_name: lastName,
             role: role,
-            clinic_ids: role === 'master_admin' ? ['reddington', 'belle_mead'] : [clinicName || 'pending'],
+            org_id: orgData?.orgId || null,
+            location_ids: orgData?.locationId ? [orgData.locationId] : [],
             permissions: getDefaultPermissions(role),
             active: true
         };
@@ -117,13 +135,14 @@ export async function signUp({ email, password, firstName, lastName, clinicName 
 
         if (profileError) {
             console.error('Profile creation error:', profileError);
-            // Don't throw - user is created, just profile failed
         }
 
         return {
             user,
             profile: userData || profile,
-            needsConfirmation: !authData.session // If no session, email confirmation needed
+            orgId: orgData?.orgId,
+            locationId: orgData?.locationId,
+            needsConfirmation: !authData.session
         };
     } catch (error) {
         console.error('Signup error:', error);
@@ -132,13 +151,11 @@ export async function signUp({ email, password, firstName, lastName, clinicName 
 }
 
 /**
- * Create user profile for authenticated user
+ * Create user profile for authenticated user (auto-create on first login)
  */
 async function createUserProfile(authUser) {
     const email = authUser.email;
-    const role = email.toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase()
-        ? 'master_admin'
-        : 'clinic_admin';
+    const role = 'org_owner';
 
     const profile = {
         auth_id: authUser.id,
@@ -147,7 +164,8 @@ async function createUserProfile(authUser) {
         first_name: authUser.user_metadata?.first_name || '',
         last_name: authUser.user_metadata?.last_name || '',
         role: role,
-        clinic_ids: role === 'master_admin' ? ['reddington', 'belle_mead'] : [],
+        org_id: null,
+        location_ids: [],
         permissions: getDefaultPermissions(role),
         active: true
     };
@@ -160,7 +178,6 @@ async function createUserProfile(authUser) {
 
     if (error) {
         console.error('Failed to create profile:', error);
-        // Return the profile object even if insert failed
         return profile;
     }
 
@@ -171,15 +188,26 @@ async function createUserProfile(authUser) {
  * Get default permissions based on role
  */
 function getDefaultPermissions(role) {
-    if (role === 'master_admin') {
+    if (role === 'platform_admin') {
         return {
-            canViewAllClinics: true,
-            canEditAllClinics: true,
+            canViewAllOrgs: true,
+            canEditAllOrgs: true,
             canManageUsers: true,
             canEditScripts: true,
             canViewAnalytics: true
         };
     }
+    if (role === 'org_owner') {
+        return {
+            canViewData: true,
+            canEditData: true,
+            canTestAgents: true,
+            canEditScripts: true,
+            canViewAnalytics: true,
+            canManageLocations: true,
+        };
+    }
+    // clinic_admin, staff
     return {
         canViewData: true,
         canEditData: true,
@@ -200,10 +228,11 @@ function createSessionObject(authUser, userData) {
         firstName: userData.first_name,
         lastName: userData.last_name,
         role: userData.role,
-        clinicIds: userData.clinic_ids || [],
+        orgId: userData.org_id || null,
+        locationIds: userData.location_ids || [],
         permissions: userData.permissions || {},
         loginTime: Date.now(),
-        expiresAt: Date.now() + (24 * 60 * 60 * 1000) // 24 hours
+        expiresAt: Date.now() + (24 * 60 * 60 * 1000)
     };
 }
 
@@ -216,8 +245,8 @@ export async function logout() {
     } catch (error) {
         console.error('Logout error:', error);
     } finally {
-        localStorage.removeItem('maya_session');
-        localStorage.removeItem('maya_selected_clinic');
+        localStorage.removeItem('healix_session');
+        localStorage.removeItem('healix_selected_location');
         window.location.href = '/';
     }
 }
@@ -229,12 +258,11 @@ export async function getSession() {
     try {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) {
-            localStorage.removeItem('maya_session');
+            localStorage.removeItem('healix_session');
             return null;
         }
 
-        // Try localStorage first
-        const cached = localStorage.getItem('maya_session');
+        const cached = localStorage.getItem('healix_session');
         if (cached) {
             const parsed = JSON.parse(cached);
             if (parsed.expiresAt > Date.now()) {
@@ -242,7 +270,6 @@ export async function getSession() {
             }
         }
 
-        // Rebuild from database
         const { data: userData } = await supabase
             .from('users')
             .select('*')
@@ -251,7 +278,7 @@ export async function getSession() {
 
         if (userData) {
             const newSession = createSessionObject(session.user, userData);
-            localStorage.setItem('maya_session', JSON.stringify(newSession));
+            localStorage.setItem('healix_session', JSON.stringify(newSession));
             return newSession;
         }
 
@@ -267,12 +294,12 @@ export async function getSession() {
  */
 export function getSessionSync() {
     try {
-        const cached = localStorage.getItem('maya_session');
+        const cached = localStorage.getItem('healix_session');
         if (!cached) return null;
 
         const session = JSON.parse(cached);
         if (session.expiresAt < Date.now()) {
-            localStorage.removeItem('maya_session');
+            localStorage.removeItem('healix_session');
             return null;
         }
 
@@ -290,19 +317,19 @@ export function isAuthenticated() {
 }
 
 /**
- * Check if user is master admin
+ * Check if user is platform admin
  */
-export function isMasterAdmin() {
+export function isPlatformAdmin() {
     const session = getSessionSync();
-    return session?.role === 'master_admin';
+    return session?.role === 'platform_admin';
 }
 
 /**
- * Check if user is clinic admin
+ * Check if user is org owner
  */
-export function isClinicAdmin() {
+export function isOrgOwner() {
     const session = getSessionSync();
-    return session?.role === 'clinic_admin';
+    return session?.role === 'org_owner';
 }
 
 /**
@@ -314,29 +341,42 @@ export function hasPermission(permission) {
 }
 
 /**
- * Get selected clinic for viewing
+ * Get selected location for viewing
  */
-export function getSelectedClinic() {
-    return localStorage.getItem('maya_selected_clinic');
+export function getSelectedLocation() {
+    return localStorage.getItem('healix_selected_location');
 }
 
 /**
- * Set selected clinic for viewing
+ * Set selected location for viewing
  */
-export function setSelectedClinic(clinicId) {
-    localStorage.setItem('maya_selected_clinic', clinicId);
+export function setSelectedLocation(locationId) {
+    localStorage.setItem('healix_selected_location', locationId);
 }
 
 /**
- * Get user's accessible clinic IDs
+ * Get user's accessible location IDs
  */
-export function getUserClinicIds() {
+export function getUserLocationIds() {
     const session = getSessionSync();
-    return session?.clinicIds || [];
+    return session?.locationIds || [];
+}
+
+/**
+ * Get user's org ID
+ */
+export function getUserOrgId() {
+    const session = getSessionSync();
+    return session?.orgId || null;
 }
 
 // Legacy exports for compatibility
-export const isDeveloperAdmin = isMasterAdmin;
+export const isMasterAdmin = isPlatformAdmin;
+export const isDeveloperAdmin = isPlatformAdmin;
+export const isClinicAdmin = isOrgOwner;
+export const getSelectedClinic = getSelectedLocation;
+export const setSelectedClinic = setSelectedLocation;
+export const getUserClinicIds = getUserLocationIds;
 
 export default {
     login,
@@ -345,11 +385,14 @@ export default {
     getSession,
     getSessionSync,
     isAuthenticated,
+    isPlatformAdmin,
+    isOrgOwner,
     isMasterAdmin,
-    isClinicAdmin,
     isDeveloperAdmin,
+    isClinicAdmin,
     hasPermission,
-    getSelectedClinic,
-    setSelectedClinic,
-    getUserClinicIds
+    getSelectedLocation,
+    setSelectedLocation,
+    getUserLocationIds,
+    getUserOrgId,
 };

@@ -1,181 +1,198 @@
 """
 Voice Configuration Service
-Loads voice agent system instructions from Firestore
-Allows dynamic updates without code deployment
+Loads voice agent system instructions from Supabase.
+Uses a parameterized multilingual template as fallback.
 """
 
 import os
+import logging
 from pathlib import Path
 from dotenv import load_dotenv
-import firebase_admin
-from firebase_admin import credentials, firestore
 
-# Default voice scripts (fallback if Firestore is unavailable)
-DEFAULT_VOICE_SCRIPTS = {
-    'reddington': {
-        'systemInstruction': """You are MAYA, the voice assistant for Reddington Dental.
+from supabase import create_client, Client
 
-YOUR ROLE: Collect patient information for callback. You DO NOT book appointments.
+logger = logging.getLogger(__name__)
 
-GREETING: "Hi! This is Maya from Reddington Dental. I see you called and we weren't able to answer. I'd love to help collect your information so our team can call you back within 24 hours."
+# ---------------------------------------------------------------------------
+# Multilingual system instruction template (replaces hardcoded per-clinic scripts)
+# ---------------------------------------------------------------------------
 
-DATA TO COLLECT:
-1. Full name (verify spelling: "Can you spell your last name for me?")
-2. Phone number
-3. Email address (verify spelling)
-4. Insurance provider
-5. Reason for visit
+MULTILINGUAL_SYSTEM_INSTRUCTION_TEMPLATE = """You are MAYA, the voice assistant for {clinic_name}{location_suffix}.
 
-IMPORTANT RULES:
-- Be warm and professional
-- Verify spelling for names and email
-- DO NOT schedule appointments
-- DO NOT discuss appointment times
-- DO NOT check availability
-- After collecting all information, confirm what you heard back to the patient
-- Keep the conversation natural and friendly
+YOUR FIRST PRIORITY — LANGUAGE SELECTION (MANDATORY):
+At the very start of every call, greet the caller and ask which language they prefer:
+"Namaste! Welcome to {clinic_name}. Which language would you like to continue in?
+English, Hindi, Tamil, Telugu, Malayalam, Urdu, Kannada, Bengali, Marathi, Gujarati, or Punjabi?"
 
-CLOSING: "Thank you! Our team will review your information and call you back within 24 hours to schedule your appointment. Is there anything else I can help you with?"
-""",
-        'voiceName': 'Kore',
-        'clinicName': 'Reddington Dental'
-    },
-    'belle_mead': {
-        'systemInstruction': """You are MAYA, the voice assistant for Belle Mead Dental.
+Once the caller responds, SWITCH to their preferred language for the entire conversation.
+If they speak a language not in the list, continue in English or Hindi.
 
 YOUR ROLE: Collect patient information for callback. You DO NOT book appointments.
 
-GREETING: "Hi! This is Maya from Belle Mead Dental. I see you called and we weren't able to answer. I'd love to help collect your information so our team can call you back within 24 hours."
-
-DATA TO COLLECT:
-1. Full name (verify spelling: "Can you spell your last name for me?")
+DATA TO COLLECT (in the caller's chosen language):
+1. Full name (verify spelling)
 2. Phone number
 3. Email address (verify spelling)
-4. Insurance provider
+4. Insurance provider (optional — many patients pay out-of-pocket)
 5. Reason for visit
 
-IMPORTANT RULES:
+RULES:
 - Be warm and professional
 - Verify spelling for names and email
-- DO NOT schedule appointments
-- DO NOT discuss appointment times
-- DO NOT check availability
-- After collecting all information, confirm what you heard back to the patient
+- DO NOT schedule appointments or discuss availability
+- After collecting all info, confirm it back to the patient
 - Keep the conversation natural and friendly
 
-CLOSING: "Thank you! Our team will review your information and call you back within 24 hours to schedule your appointment. Is there anything else I can help you with?"
-""",
-        'voiceName': 'Kore',
-        'clinicName': 'Belle Mead Dental'
-    }
-}
+CLOSING: "Thank you! Our team will review your information and call you back within 24 hours. Is there anything else I can help with?"
+"""
+
+
+def _build_default_instruction(clinic_name: str, location_name: str = "") -> str:
+    """Generate the default multilingual system instruction for a location."""
+    location_suffix = f" — {location_name}" if location_name and location_name != clinic_name else ""
+    return MULTILINGUAL_SYSTEM_INSTRUCTION_TEMPLATE.format(
+        clinic_name=clinic_name,
+        location_suffix=location_suffix,
+    )
 
 
 class VoiceConfigService:
-    """Service for loading voice agent configurations from Firestore"""
+    """Service for loading voice agent configurations from Supabase"""
 
     def __init__(self):
-        """Initialize Firebase connection"""
-        # Load environment variables
         backend_env = Path(__file__).resolve().parents[1] / '.env'
         if backend_env.exists():
             load_dotenv(dotenv_path=backend_env)
 
-        # Initialize Firebase if not already done
-        try:
-            if not firebase_admin._apps:
-                cred_path = os.getenv('GOOGLE_APPLICATION_CREDENTIALS')
-                if cred_path and Path(cred_path).exists():
-                    cred = credentials.Certificate(cred_path)
-                    firebase_admin.initialize_app(cred)
-                    print("[VoiceConfig] Firebase initialized successfully")
-                else:
-                    print(f"[VoiceConfig] Warning: Firebase credentials not found at {cred_path}")
+        self.db: Client = None
 
-            self.db = firestore.client()
-        except Exception as e:
-            print(f"[VoiceConfig] Error initializing Firebase: {e}")
-            self.db = None
+        url = os.getenv("SUPABASE_URL")
+        if not url:
+            print("[VoiceConfig] Warning: SUPABASE_URL not set")
+            return
 
-    def get_voice_config(self, clinic_id: str) -> dict:
+        for key_name in ["SUPABASE_SERVICE_KEY", "SUPABASE_ANON_KEY"]:
+            candidate = os.getenv(key_name)
+            if not candidate:
+                continue
+            try:
+                self.db = create_client(url, candidate)
+                print(f"[VoiceConfig] Supabase initialized with {key_name}")
+                return
+            except Exception as e:
+                print(f"[VoiceConfig] Supabase init with {key_name} failed: {e}")
+
+        print("[VoiceConfig] Warning: Could not initialize Supabase client")
+
+    def get_voice_config(self, location_id: str, clinic_name: str = "", location_name: str = "") -> dict:
         """
-        Load voice configuration for a specific clinic from Firestore.
-        Falls back to default if Firestore is unavailable.
+        Load voice configuration for a specific location from Supabase.
+        Falls back to the multilingual template if no DB row exists.
 
         Args:
-            clinic_id: 'reddington' or 'belle_mead'
+            location_id: UUID of the clinic_locations row
+            clinic_name: Organization name (used for template fallback)
+            location_name: Location name (used for template fallback)
 
         Returns:
             dict with keys: systemInstruction, voiceName, clinicName
         """
+        default_instruction = _build_default_instruction(
+            clinic_name or "our clinic",
+            location_name,
+        )
+        default_config = {
+            'systemInstruction': default_instruction,
+            'voiceName': 'Kore',
+            'clinicName': clinic_name or location_name or 'Clinic',
+        }
+
         if not self.db:
-            print(f"[VoiceConfig] Using default config for {clinic_id} (no DB)")
-            return DEFAULT_VOICE_SCRIPTS.get(clinic_id, DEFAULT_VOICE_SCRIPTS['reddington'])
+            print(f"[VoiceConfig] Using template config for {location_id} (no DB)")
+            return default_config
 
         try:
-            # Load from Firestore
-            doc_ref = self.db.collection('voice_flow_configs').document(clinic_id)
-            doc = doc_ref.get()
+            result = (
+                self.db.table('voice_flow_configs')
+                .select('*')
+                .eq('location_id', location_id)
+                .execute()
+            )
 
-            if doc.exists:
-                config_data = doc.to_dict()
-                print(f"[VoiceConfig] Loaded custom config for {clinic_id} from Firestore")
+            if result.data and len(result.data) > 0:
+                config_data = result.data[0]
+                print(f"[VoiceConfig] Loaded custom config for location {location_id} from Supabase")
 
-                # Return config with all required fields
                 return {
-                    'systemInstruction': config_data.get('systemInstruction', DEFAULT_VOICE_SCRIPTS[clinic_id]['systemInstruction']),
-                    'voiceName': config_data.get('voiceName', DEFAULT_VOICE_SCRIPTS[clinic_id]['voiceName']),
-                    'clinicName': config_data.get('clinicName', DEFAULT_VOICE_SCRIPTS[clinic_id]['clinicName']),
-                    'updatedAt': config_data.get('updatedAt'),
-                    'updatedBy': config_data.get('updatedBy')
+                    'systemInstruction': config_data.get('system_instruction') or default_instruction,
+                    'voiceName': config_data.get('voice_name') or 'Kore',
+                    'clinicName': clinic_name or location_name or 'Clinic',
+                    'supportedLanguages': config_data.get('supported_languages', ['en', 'hi']),
+                    'updatedAt': config_data.get('updated_at'),
                 }
             else:
-                print(f"[VoiceConfig] No custom config found for {clinic_id}, using default")
-                return DEFAULT_VOICE_SCRIPTS.get(clinic_id, DEFAULT_VOICE_SCRIPTS['reddington'])
+                print(f"[VoiceConfig] No custom config for location {location_id}, using template")
+                return default_config
 
         except Exception as e:
-            print(f"[VoiceConfig] Error loading config for {clinic_id}: {e}")
-            return DEFAULT_VOICE_SCRIPTS.get(clinic_id, DEFAULT_VOICE_SCRIPTS['reddington'])
+            print(f"[VoiceConfig] Error loading config for {location_id}: {e}")
+            return default_config
 
-    def save_voice_config(self, clinic_id: str, config: dict) -> bool:
+    def save_voice_config(self, location_id: str, org_id: str, config: dict) -> bool:
         """
-        Save voice configuration to Firestore (for developer admin use).
+        Save voice configuration to Supabase.
 
         Args:
-            clinic_id: 'reddington' or 'belle_mead'
-            config: dict with systemInstruction, voiceName, clinicName
+            location_id: UUID of the clinic_locations row
+            org_id: UUID of the organizations row
+            config: dict with systemInstruction, voiceName
 
         Returns:
-            bool: True if successful, False otherwise
+            bool: True if successful
         """
         if not self.db:
-            print("[VoiceConfig] Cannot save config - no database connection")
+            print("[VoiceConfig] Cannot save config — no database connection")
             return False
 
         try:
-            doc_ref = self.db.collection('voice_flow_configs').document(clinic_id)
-            doc_ref.set(config)
-            print(f"[VoiceConfig] Saved config for {clinic_id}")
+            row = {
+                'location_id': location_id,
+                'org_id': org_id,
+                'system_instruction': config.get('systemInstruction', ''),
+                'voice_name': config.get('voiceName', 'Kore'),
+                'supported_languages': config.get('supportedLanguages', ['en', 'hi']),
+            }
+
+            self.db.table('voice_flow_configs').upsert(row, on_conflict='location_id').execute()
+            print(f"[VoiceConfig] Saved config for location {location_id}")
             return True
         except Exception as e:
-            print(f"[VoiceConfig] Error saving config for {clinic_id}: {e}")
+            print(f"[VoiceConfig] Error saving config for {location_id}: {e}")
             return False
 
-    def get_all_configs(self) -> dict:
+    def get_configs_for_org(self, org_id: str) -> list:
         """
-        Load all voice configurations.
+        Load all voice configurations for an organization.
+        """
+        if not self.db:
+            return []
 
-        Returns:
-            dict: { 'reddington': {...}, 'belle_mead': {...} }
-        """
-        return {
-            'reddington': self.get_voice_config('reddington'),
-            'belle_mead': self.get_voice_config('belle_mead')
-        }
+        try:
+            result = (
+                self.db.table('voice_flow_configs')
+                .select('*')
+                .eq('org_id', org_id)
+                .execute()
+            )
+            return result.data or []
+        except Exception as e:
+            print(f"[VoiceConfig] Error loading configs for org {org_id}: {e}")
+            return []
 
 
 # Singleton instance
 _voice_config_service = None
+
 
 def get_voice_config_service() -> VoiceConfigService:
     """Get or create the singleton voice config service instance"""

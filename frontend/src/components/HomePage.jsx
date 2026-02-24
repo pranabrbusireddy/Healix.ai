@@ -54,8 +54,8 @@ const marqueeItems = [
     'Patient Intake',
     'Call Analytics',
     'Email Notifications',
-    'HIPAA Compliant',
-    'Multi-Clinic Support',
+    'Data Secure',
+    '11 Indian Languages',
     'Real-time Dashboard',
     'Missed Call Recovery'
 ];
@@ -82,21 +82,21 @@ const steps = [
 // Testimonials
 const testimonials = [
     {
-        quote: "Maya has transformed how we handle after-hours calls. We're capturing 40% more patient inquiries now.",
-        name: 'Dr. Sarah Chen',
-        role: 'Owner, Smile Dental Clinic',
+        quote: "Maya handles calls in Hindi and English seamlessly. We're capturing 40% more patient inquiries from missed calls.",
+        name: 'Dr. Priya Mehta',
+        role: 'Owner, Mehta Dental Clinic, Mumbai',
         avatar: '👩‍⚕️'
     },
     {
-        quote: "The voice agent sounds incredibly natural. Our patients often can't tell they're speaking with AI.",
-        name: 'Michael Rodriguez',
-        role: 'Practice Manager, Family Dentistry',
+        quote: "Our patients in Chennai love that Maya speaks Tamil. The voice agent sounds incredibly natural.",
+        name: 'Dr. Karthik Rajan',
+        role: 'Practice Manager, Rajan Family Dentistry',
         avatar: '👨‍💼'
     },
     {
-        quote: "Setup took less than an hour and we saw results on day one. Best investment for our practice.",
-        name: 'Dr. Emily Watson',
-        role: 'Orthodontist, Watson Orthodontics',
+        quote: "Setup took less than an hour and we saw results on day one. Best investment for our practice across 3 locations.",
+        name: 'Dr. Ananya Sharma',
+        role: 'Orthodontist, Sharma Dental Care, Delhi',
         avatar: '👩‍⚕️'
     }
 ];
@@ -104,8 +104,8 @@ const testimonials = [
 // FAQ data
 const faqItems = [
     {
-        question: 'What is Maya AI?',
-        answer: 'Maya AI is an intelligent voice assistant designed specifically for dental clinics. It answers missed calls, collects patient information, and ensures no inquiry goes unanswered.'
+        question: 'What is Healix.ai?',
+        answer: 'Healix.ai is an intelligent voice assistant platform designed specifically for dental clinics. It answers missed calls, collects patient information, and ensures no inquiry goes unanswered.'
     },
     {
         question: 'How does the voice agent work?',
@@ -116,8 +116,12 @@ const faqItems = [
         answer: 'Absolutely. We use enterprise-grade encryption and are fully HIPAA compliant. Your patient data is stored securely and only accessible by authorized staff.'
     },
     {
-        question: 'Which clinics can use Maya?',
-        answer: 'Maya is designed for dental practices of all sizes. Whether you\'re a solo practitioner or a multi-location clinic, Maya scales to meet your needs.'
+        question: 'Which languages does Maya support?',
+        answer: 'Maya supports 11 languages: English, Hindi, Tamil, Telugu, Malayalam, Urdu, Kannada, Bengali, Marathi, Gujarati, and Punjabi. At the start of each call, Maya asks the patient which language they prefer and conducts the entire conversation in that language.'
+    },
+    {
+        question: 'Which clinics can use Healix.ai?',
+        answer: 'Healix.ai is designed for dental practices of all sizes across India. Whether you\'re a solo practitioner or a multi-location clinic, Healix.ai scales to meet your needs.'
     },
     {
         question: 'How long does setup take?',
@@ -132,14 +136,15 @@ const faqItems = [
         answer: 'Yes! You can customize Maya\'s greeting, the questions asked, and the overall conversation flow through your admin dashboard.'
     },
     {
-        question: 'What does Maya cost?',
+        question: 'What does Healix.ai cost?',
         answer: 'We offer flexible pricing based on your clinic\'s call volume. Contact us for a personalized quote that fits your practice needs.'
     }
 ];
 
 // Navigation links
 const navLinks = [
-    { label: 'Why Maya?', href: '#why-maya' },
+    { label: 'Why Healix.ai?', href: '#why-maya' },
+    { label: 'Languages', href: '#languages' },
     { label: 'Features', href: '#features' },
     { label: 'How it Works', href: '#how-it-works' },
     { label: 'Try Maya', href: '#try-maya' },
@@ -224,7 +229,7 @@ export default function HomePage() {
             }}>
                 <div className="navbar-container">
                     <Link to="/" className="navbar-logo" style={{ color: theme.textPrimary }}>
-                        Maya<span className="logo-dot">.</span>
+                        Healix<span className="logo-dot">.ai</span>
                     </Link>
 
                     {/* Desktop Nav */}
@@ -249,9 +254,14 @@ export default function HomePage() {
                         )}
                     </button>
 
-                    <Link to="/auth" className="cta-button navbar-cta">
-                        Get Started <ArrowUpRight size={18} />
-                    </Link>
+                    <div className="navbar-auth-buttons">
+                        <Link to="/auth?mode=signin" className="navbar-signin">
+                            Sign In
+                        </Link>
+                        <Link to="/auth?mode=signup" className="cta-button navbar-cta">
+                            Sign Up
+                        </Link>
+                    </div>
 
                     {/* Mobile menu button */}
                     <button
@@ -304,11 +314,18 @@ export default function HomePage() {
                         </button>
 
                         <Link
-                            to="/auth"
+                            to="/auth?mode=signin"
+                            className="mobile-signin-link"
+                            onClick={() => setMobileMenuOpen(false)}
+                        >
+                            Sign In
+                        </Link>
+                        <Link
+                            to="/auth?mode=signup"
                             className="cta-button mobile-cta"
                             onClick={() => setMobileMenuOpen(false)}
                         >
-                            Get Started <ArrowUpRight size={18} />
+                            Sign Up
                         </Link>
                     </div>
                 )}
@@ -345,7 +362,7 @@ export default function HomePage() {
             {/* Why Maya Section */}
             <section id="why-maya" className="features-section">
                 <div className="section-header">
-                    <h2 className="section-title">Why Choose Maya?</h2>
+                    <h2 className="section-title">Why Choose Healix.ai?</h2>
                     <p className="section-subtitle">
                         Benefits designed to maximize your clinic's efficiency and patient satisfaction.
                     </p>
@@ -364,6 +381,52 @@ export default function HomePage() {
                 </div>
             </section>
 
+            {/* Multilingual Support */}
+            <section id="languages" className="features-section" style={{ paddingTop: '4rem', paddingBottom: '4rem' }}>
+                <div className="section-header">
+                    <h2 className="section-title">Maya Speaks Your Patients' Language</h2>
+                    <p className="section-subtitle">
+                        Our AI voice agent asks callers their preferred language at the start of every call,
+                        then continues the entire conversation in that language.
+                    </p>
+                </div>
+
+                <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                    gap: '1rem',
+                    maxWidth: '900px',
+                    margin: '0 auto',
+                    padding: '0 1rem'
+                }}>
+                    {[
+                        { native: 'English', code: 'en' },
+                        { native: 'हिन्दी Hindi', code: 'hi' },
+                        { native: 'தமிழ் Tamil', code: 'ta' },
+                        { native: 'తెలుగు Telugu', code: 'te' },
+                        { native: 'മലയാളം Malayalam', code: 'ml' },
+                        { native: 'اردو Urdu', code: 'ur' },
+                        { native: 'ಕನ್ನಡ Kannada', code: 'kn' },
+                        { native: 'বাংলা Bengali', code: 'bn' },
+                        { native: 'मराठी Marathi', code: 'mr' },
+                        { native: 'ગુજરાતી Gujarati', code: 'gu' },
+                        { native: 'ਪੰਜਾਬੀ Punjabi', code: 'pa' },
+                    ].map((lang) => (
+                        <div
+                            key={lang.code}
+                            className="feature-card"
+                            style={{
+                                padding: '1rem 1.25rem',
+                                textAlign: 'center',
+                                fontSize: '0.95rem',
+                            }}
+                        >
+                            {lang.native}
+                        </div>
+                    ))}
+                </div>
+            </section>
+
             {/* Platform Showcase */}
             <section id="features" className="showcase-section">
                 <div className="showcase-container">
@@ -375,9 +438,6 @@ export default function HomePage() {
                             From voice calls to data analytics, Maya handles every aspect
                             of patient intake with seamless precision.
                         </p>
-                        <Link to="/auth" className="cta-button">
-                            Start Free Trial <ArrowUpRight size={18} />
-                        </Link>
                     </div>
                 </div>
 
@@ -413,11 +473,6 @@ export default function HomePage() {
                     ))}
                 </div>
 
-                <div className="steps-cta">
-                    <Link to="/auth" className="cta-button">
-                        Create Account Now <ArrowUpRight size={18} />
-                    </Link>
-                </div>
             </section>
 
             {/* Try Maya Demo Section */}
@@ -483,7 +538,7 @@ export default function HomePage() {
                 <div className="section-header">
                     <h2 className="section-title">Your Questions, Answered</h2>
                     <p className="section-subtitle">
-                        Find everything you need to know about Maya AI.
+                        Find everything you need to know about Healix.ai.
                     </p>
                 </div>
 
@@ -507,26 +562,6 @@ export default function HomePage() {
                     ))}
                 </div>
 
-                <div className="faq-cta">
-                    <Link to="/auth" className="cta-button">
-                        Create Account Now <ArrowUpRight size={18} />
-                    </Link>
-                </div>
-            </section>
-
-            {/* CTA Banner */}
-            <section className="cta-banner">
-                <div className="cta-banner-content">
-                    <h2 className="cta-banner-title">
-                        Ready to transform your clinic's patient experience?
-                    </h2>
-                    <p className="cta-banner-subtitle">
-                        Join clinics that trust Maya for secure, seamless, and efficient patient communication.
-                    </p>
-                    <Link to="/auth" className="cta-button cta-button-large">
-                        Get Started Now <ArrowUpRight size={22} />
-                    </Link>
-                </div>
             </section>
 
             {/* Footer */}
@@ -534,7 +569,7 @@ export default function HomePage() {
                 <div className="footer-container">
                     <div className="footer-brand">
                         <Link to="/" className="footer-logo">
-                            Maya<span className="logo-dot">.</span>
+                            Healix<span className="logo-dot">.ai</span>
                         </Link>
                         <p className="footer-tagline">
                             AI Voice Assistant for Dental Clinics.
@@ -561,7 +596,7 @@ export default function HomePage() {
                 </div>
 
                 <div className="footer-bottom">
-                    <p>© {new Date().getFullYear()} Maya Dental AI. All rights reserved.</p>
+                    <p>© {new Date().getFullYear()} Healix.ai. All rights reserved.</p>
                 </div>
             </footer>
         </div>

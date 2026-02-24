@@ -2,63 +2,78 @@ import { useState, useEffect } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../services/supabaseClient';
+import { getVoiceScript } from '../config/voiceScripts';
 import { Save, RefreshCw, FileText, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { VOICE_SCRIPTS } from '../config/voiceScripts';
 
 /**
  * Voice Script Editor
- * Allows developer admin to edit voice agent system instructions
+ * Allows developer admin to edit voice agent system instructions per location
  * Saves to Supabase voice_flow_configs table
  */
 export default function VoiceScriptEditor() {
     const { theme } = useTheme();
-    const { user } = useAuth();
+    const { user, locations } = useAuth();
 
-    const [selectedClinic, setSelectedClinic] = useState('reddington');
-    const [scripts, setScripts] = useState({
-        reddington: '',
-        belle_mead: ''
-    });
-    const [loading, setLoading] = useState(true);
+    const [selectedLocationId, setSelectedLocationId] = useState('');
+    const [script, setScript] = useState('');
+    const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [lastSaved, setLastSaved] = useState(null);
-    const [saveStatus, setSaveStatus] = useState(null); // 'success', 'error', null
+    const [saveStatus, setSaveStatus] = useState(null);
 
+    // Set initial location when locations load
     useEffect(() => {
-        loadScripts();
-    }, []);
+        if (locations.length > 0 && !selectedLocationId) {
+            setSelectedLocationId(locations[0].id);
+        }
+    }, [locations]);
 
-    const loadScripts = async () => {
+    // Load script when location changes
+    useEffect(() => {
+        if (selectedLocationId) {
+            loadScript();
+        }
+    }, [selectedLocationId]);
+
+    const getSelectedLocation = () => {
+        return locations.find(l => l.id === selectedLocationId);
+    };
+
+    const loadScript = async () => {
         setLoading(true);
         try {
-            // Load scripts for both clinics from Supabase
-            const { data: reddingtonData, error: reddingtonError } = await supabase
+            const { data, error } = await supabase
                 .from('voice_flow_configs')
                 .select('*')
-                .eq('clinic_id', 'reddington')
+                .eq('location_id', selectedLocationId)
                 .single();
 
-            const { data: belleMeadData, error: belleMeadError } = await supabase
-                .from('voice_flow_configs')
-                .select('*')
-                .eq('clinic_id', 'belle_mead')
-                .single();
-
-            setScripts({
-                reddington: reddingtonData?.system_instruction || VOICE_SCRIPTS.reddington.systemInstruction,
-                belle_mead: belleMeadData?.system_instruction || VOICE_SCRIPTS.belle_mead.systemInstruction
-            });
-
-            if (reddingtonData?.updated_at) {
-                setLastSaved(new Date(reddingtonData.updated_at));
+            if (data?.system_instruction) {
+                setScript(data.system_instruction);
+                if (data.updated_at) {
+                    setLastSaved(new Date(data.updated_at));
+                }
+            } else {
+                // Generate default from template
+                const loc = getSelectedLocation();
+                const defaultScript = getVoiceScript(
+                    selectedLocationId,
+                    user?.orgName || 'Dental Clinic',
+                    loc?.name || ''
+                );
+                setScript(defaultScript.systemInstruction);
+                setLastSaved(null);
             }
         } catch (error) {
-            console.error('Error loading scripts:', error);
-            // Fallback to default scripts
-            setScripts({
-                reddington: VOICE_SCRIPTS.reddington.systemInstruction,
-                belle_mead: VOICE_SCRIPTS.belle_mead.systemInstruction
-            });
+            // If no config exists, generate default
+            const loc = getSelectedLocation();
+            const defaultScript = getVoiceScript(
+                selectedLocationId,
+                user?.orgName || 'Dental Clinic',
+                loc?.name || ''
+            );
+            setScript(defaultScript.systemInstruction);
+            setLastSaved(null);
         } finally {
             setLoading(false);
         }
@@ -68,18 +83,20 @@ export default function VoiceScriptEditor() {
         setSaving(true);
         setSaveStatus(null);
         try {
+            const loc = getSelectedLocation();
             const config = {
-                clinic_id: selectedClinic,
-                system_instruction: scripts[selectedClinic],
-                voice_name: VOICE_SCRIPTS[selectedClinic].voiceName,
-                model: 'gemini-2.5-flash-native-audio-preview',
+                location_id: selectedLocationId,
+                org_id: user?.orgId || null,
+                system_instruction: script,
+                voice_name: 'Kore',
+                model: 'gemini-2.5-flash-native-audio-preview-12-2025',
+                supported_languages: ['en', 'hi', 'ta', 'te', 'ml', 'ur', 'kn', 'bn', 'mr', 'gu', 'pa'],
                 updated_at: new Date().toISOString()
             };
 
-            // Upsert to Supabase
             const { error } = await supabase
                 .from('voice_flow_configs')
-                .upsert(config, { onConflict: 'clinic_id' });
+                .upsert(config, { onConflict: 'location_id' });
 
             if (error) throw error;
 
@@ -96,46 +113,45 @@ export default function VoiceScriptEditor() {
 
     const resetToDefault = () => {
         if (window.confirm('Reset to default script? This will discard your changes.')) {
-            setScripts({
-                ...scripts,
-                [selectedClinic]: VOICE_SCRIPTS[selectedClinic].systemInstruction
-            });
+            const loc = getSelectedLocation();
+            const defaultScript = getVoiceScript(
+                selectedLocationId,
+                user?.orgName || 'Dental Clinic',
+                loc?.name || ''
+            );
+            setScript(defaultScript.systemInstruction);
         }
     };
 
-    const handleScriptChange = (value) => {
-        setScripts({
-            ...scripts,
-            [selectedClinic]: value
-        });
-    };
-
-    if (loading) {
+    if (locations.length === 0) {
         return (
             <div className="text-center py-8" style={{ color: theme.textPrimaryMuted }}>
-                Loading voice scripts...
+                No locations available. Register a clinic to manage voice scripts.
             </div>
         );
     }
 
     return (
         <div className="space-y-4">
-            {/* Clinic Selector & Actions */}
+            {/* Location Selector & Actions */}
             <div className="flex flex-wrap gap-4 items-center justify-between">
                 <div className="flex items-center gap-2">
                     <FileText size={20} style={{ color: theme.textPrimaryMuted }} />
                     <select
-                        value={selectedClinic}
-                        onChange={(e) => setSelectedClinic(e.target.value)}
+                        value={selectedLocationId}
+                        onChange={(e) => setSelectedLocationId(e.target.value)}
                         className="px-4 py-2 rounded-lg border font-medium"
                         style={{
                             background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'white',
                             border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`,
-                            color: theme.text
+                            color: theme.textPrimary
                         }}
                     >
-                        <option value="reddington">Reddington Dental</option>
-                        <option value="belle_mead">Belle Mead Dental</option>
+                        {locations.map((loc) => (
+                            <option key={loc.id} value={loc.id}>
+                                {loc.name}
+                            </option>
+                        ))}
                     </select>
                 </div>
 
@@ -145,7 +161,7 @@ export default function VoiceScriptEditor() {
                         className="flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all duration-300 hover:shadow-lg"
                         style={{
                             background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.05)',
-                            color: theme.text
+                            color: theme.textPrimary
                         }}
                     >
                         <RefreshCw size={18} />
@@ -154,12 +170,12 @@ export default function VoiceScriptEditor() {
 
                     <button
                         onClick={saveScript}
-                        disabled={saving}
+                        disabled={saving || loading}
                         className="flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all duration-300 hover:shadow-lg"
                         style={{
                             background: theme.accentPrimary,
                             color: 'white',
-                            opacity: saving ? 0.6 : 1
+                            opacity: saving || loading ? 0.6 : 1
                         }}
                     >
                         <Save size={18} />
@@ -230,18 +246,24 @@ export default function VoiceScriptEditor() {
                 </div>
 
                 <div className="p-4">
-                    <textarea
-                        value={scripts[selectedClinic]}
-                        onChange={(e) => handleScriptChange(e.target.value)}
-                        rows={20}
-                        className="w-full p-4 rounded-lg focus:outline-none focus:ring-2 font-mono text-sm"
-                        style={{
-                            background: theme.name === 'dark' ? 'rgba(0, 0, 0, 0.3)' : 'rgba(0, 0, 0, 0.02)',
-                            border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`,
-                            color: theme.textPrimary,
-                            resize: 'vertical'
-                        }}
-                    />
+                    {loading ? (
+                        <div className="text-center py-8" style={{ color: theme.textPrimaryMuted }}>
+                            Loading script...
+                        </div>
+                    ) : (
+                        <textarea
+                            value={script}
+                            onChange={(e) => setScript(e.target.value)}
+                            rows={20}
+                            className="w-full p-4 rounded-lg focus:outline-none focus:ring-2 font-mono text-sm"
+                            style={{
+                                background: theme.name === 'dark' ? 'rgba(0, 0, 0, 0.3)' : 'rgba(0, 0, 0, 0.02)',
+                                border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`,
+                                color: theme.textPrimary,
+                                resize: 'vertical'
+                            }}
+                        />
+                    )}
                 </div>
 
                 <div
@@ -252,7 +274,7 @@ export default function VoiceScriptEditor() {
                     }}
                 >
                     <p className="text-xs" style={{ color: theme.textPrimaryMuted }}>
-                        <strong>Character count:</strong> {scripts[selectedClinic].length} characters
+                        <strong>Character count:</strong> {script.length} characters
                     </p>
                 </div>
             </div>
@@ -278,13 +300,19 @@ export default function VoiceScriptEditor() {
                     <div className="flex justify-between">
                         <span style={{ color: theme.textPrimaryMuted }}>Voice:</span>
                         <span className="font-mono" style={{ color: theme.textPrimary }}>
-                            {VOICE_SCRIPTS[selectedClinic].voiceName}
+                            Kore
                         </span>
                     </div>
                     <div className="flex justify-between">
-                        <span style={{ color: theme.textPrimaryMuted }}>Clinic Name:</span>
+                        <span style={{ color: theme.textPrimaryMuted }}>Location:</span>
                         <span className="font-mono" style={{ color: theme.textPrimary }}>
-                            {VOICE_SCRIPTS[selectedClinic].clinicName}
+                            {getSelectedLocation()?.name || 'None'}
+                        </span>
+                    </div>
+                    <div className="flex justify-between">
+                        <span style={{ color: theme.textPrimaryMuted }}>Languages:</span>
+                        <span className="font-mono" style={{ color: theme.textPrimary }}>
+                            11 (EN, HI, TA, TE, ML, UR, KN, BN, MR, GU, PA)
                         </span>
                     </div>
                 </div>
@@ -302,12 +330,12 @@ export default function VoiceScriptEditor() {
                     Script Guidelines
                 </h3>
                 <ul className="space-y-2 text-sm" style={{ color: theme.textPrimaryMuted }}>
-                    <li>• Keep the greeting professional and friendly</li>
-                    <li>• DO NOT include appointment scheduling language</li>
-                    <li>• Focus on data collection: name, phone, email, insurance, reason for visit</li>
-                    <li>• Always verify spelling for names and email addresses</li>
-                    <li>• End with a clear expectation (clinic will call back within 24 hours)</li>
-                    <li>• Use the savePatientInquiry tool to save collected data</li>
+                    <li>- Start with language selection (11 Indian languages supported)</li>
+                    <li>- Keep the greeting professional and friendly</li>
+                    <li>- DO NOT include appointment scheduling language</li>
+                    <li>- Focus on data collection: name, phone, email, insurance, reason for visit</li>
+                    <li>- Always verify spelling for names and email addresses</li>
+                    <li>- End with a clear expectation (clinic will call back within 24 hours)</li>
                 </ul>
             </div>
         </div>

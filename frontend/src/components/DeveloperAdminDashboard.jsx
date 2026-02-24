@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import NavBar from './NavBar';
@@ -6,6 +6,9 @@ import PatientInquiryTable from './PatientInquiryTable';
 import ClinicAnalytics from './ClinicAnalytics';
 import VoiceScriptEditor from './VoiceScriptEditor';
 import SecurityLogs from './SecurityLogs';
+import ClinicManagement from './admin/ClinicManagement';
+import TwilioNumberPool from './admin/TwilioNumberPool';
+import BillingOverview from './admin/BillingOverview';
 import {
     LayoutDashboard,
     Users,
@@ -14,32 +17,34 @@ import {
     Shield,
     Activity,
     LogOut,
-    Building2
+    Building2,
+    Phone,
+    CreditCard
 } from 'lucide-react';
 
 /**
  * Developer Admin Dashboard
  * Full-featured portal for system administrators
- * Can view and manage both clinics
+ * Can view and manage all organizations and locations
  */
 export default function DeveloperAdminDashboard() {
-    const { user, logout, selectedClinic, setSelectedClinic } = useAuth();
+    const { user, logout, selectedLocationId, setSelectedLocation, locations } = useAuth();
     const { theme } = useTheme();
 
     const [activeTab, setActiveTab] = useState('overview');
 
-    const getClinicName = (id) => {
-        const names = {
-            'reddington': 'Reddington Dental',
-            'belle_mead': 'Belle Mead Dental',
-            'all': 'All Clinics'
-        };
-        return names[id] || 'Select Clinic';
+    const getLocationName = (locId) => {
+        if (!locId) return 'All Locations';
+        const loc = locations.find(l => l.id === locId);
+        return loc ? loc.name : 'Select Location';
     };
 
     const tabs = [
         { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-        { id: 'clinic-data', label: 'Clinic Data', icon: Users },
+        { id: 'clinic-management', label: 'Clinics', icon: Building2 },
+        { id: 'twilio-numbers', label: 'Twilio Numbers', icon: Phone },
+        { id: 'billing', label: 'Billing', icon: CreditCard },
+        { id: 'clinic-data', label: 'Location Data', icon: Users },
         { id: 'analytics', label: 'Analytics', icon: BarChart3 },
         { id: 'voice-scripts', label: 'Voice Scripts', icon: FileText },
         { id: 'security', label: 'Security', icon: Shield },
@@ -76,32 +81,37 @@ export default function DeveloperAdminDashboard() {
                 <div className="mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                     <div>
                         <h1 className="text-2xl md:text-3xl font-bold mb-2" style={{ color: theme.textPrimary }}>
-                            Developer Admin Portal
+                            Platform Admin Portal
                         </h1>
                         <p style={{ color: theme.textPrimaryMuted }}>
-                            Welcome, {user.username} - System Administrator
+                            Welcome, {user?.username} — System Administrator
                         </p>
                     </div>
 
                     <div className="flex items-center gap-4">
-                        {/* Clinic Switcher */}
-                        <div className="flex items-center gap-2">
-                            <Building2 size={20} style={{ color: theme.textPrimaryMuted }} />
-                            <select
-                                value={selectedClinic || 'all'}
-                                onChange={(e) => setSelectedClinic(e.target.value === 'all' ? null : e.target.value)}
-                                className="px-4 py-2 rounded-lg border font-medium"
-                                style={{
-                                    background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'white',
-                                    border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.1)'}`,
-                                    color: theme.textPrimary
-                                }}
-                            >
-                                <option value="all">All Clinics</option>
-                                <option value="reddington">Reddington Dental</option>
-                                <option value="belle_mead">Belle Mead Dental</option>
-                            </select>
-                        </div>
+                        {/* Location Switcher */}
+                        {locations.length > 0 && (
+                            <div className="flex items-center gap-2">
+                                <Building2 size={20} style={{ color: theme.textPrimaryMuted }} />
+                                <select
+                                    value={selectedLocationId || 'all'}
+                                    onChange={(e) => setSelectedLocation(e.target.value === 'all' ? null : e.target.value)}
+                                    className="px-4 py-2 rounded-lg border font-medium"
+                                    style={{
+                                        background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'white',
+                                        border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.1)'}`,
+                                        color: theme.textPrimary
+                                    }}
+                                >
+                                    <option value="all">All Locations</option>
+                                    {locations.map((loc) => (
+                                        <option key={loc.id} value={loc.id}>
+                                            {loc.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
 
                         <button
                             onClick={logout}
@@ -118,7 +128,7 @@ export default function DeveloperAdminDashboard() {
                 </div>
 
                 {/* Current Selection Display */}
-                {selectedClinic && (
+                {selectedLocationId && (
                     <div
                         className="mb-4 p-3 rounded-lg"
                         style={{
@@ -127,7 +137,7 @@ export default function DeveloperAdminDashboard() {
                         }}
                     >
                         <p style={{ color: theme.textPrimary }}>
-                            <strong>Viewing:</strong> {getClinicName(selectedClinic)}
+                            <strong>Viewing:</strong> {getLocationName(selectedLocationId)}
                         </p>
                     </div>
                 )}
@@ -154,23 +164,25 @@ export default function DeveloperAdminDashboard() {
                                     System Overview
                                 </h2>
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    {/* Reddington Stats */}
-                                    <div>
-                                        <h3 className="text-lg font-semibold mb-3" style={{ color: theme.textPrimary }}>
-                                            Reddington Dental
-                                        </h3>
-                                        <ClinicAnalytics clinicId="reddington" />
+                                {locations.length === 0 ? (
+                                    <div className="text-center py-8">
+                                        <Building2 size={48} style={{ color: theme.textPrimaryMuted }} className="mx-auto mb-4" />
+                                        <p style={{ color: theme.textPrimaryMuted }}>
+                                            No locations found. Organizations will appear here as clinics register.
+                                        </p>
                                     </div>
-
-                                    {/* Belle Mead Stats */}
-                                    <div>
-                                        <h3 className="text-lg font-semibold mb-3" style={{ color: theme.textPrimary }}>
-                                            Belle Mead Dental
-                                        </h3>
-                                        <ClinicAnalytics clinicId="belle_mead" />
+                                ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {locations.map((loc) => (
+                                            <div key={loc.id}>
+                                                <h3 className="text-lg font-semibold mb-3" style={{ color: theme.textPrimary }}>
+                                                    {loc.name}
+                                                </h3>
+                                                <ClinicAnalytics clinicId={loc.id} />
+                                            </div>
+                                        ))}
                                     </div>
-                                </div>
+                                )}
                             </div>
 
                             {/* Quick Actions */}
@@ -246,12 +258,39 @@ export default function DeveloperAdminDashboard() {
                         </div>
                     )}
 
+                    {activeTab === 'clinic-management' && (
+                        <div>
+                            <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
+                                Clinic Management
+                            </h2>
+                            <ClinicManagement />
+                        </div>
+                    )}
+
+                    {activeTab === 'twilio-numbers' && (
+                        <div>
+                            <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
+                                Twilio Number Pool
+                            </h2>
+                            <TwilioNumberPool />
+                        </div>
+                    )}
+
+                    {activeTab === 'billing' && (
+                        <div>
+                            <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
+                                Billing Overview
+                            </h2>
+                            <BillingOverview />
+                        </div>
+                    )}
+
                     {activeTab === 'clinic-data' && (
                         <div>
                             <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
-                                Patient Inquiries - {getClinicName(selectedClinic || 'all')}
+                                Patient Inquiries — {getLocationName(selectedLocationId)}
                             </h2>
-                            {!selectedClinic ? (
+                            {!selectedLocationId ? (
                                 <div
                                     className="p-8 rounded-2xl text-center"
                                     style={{
@@ -261,11 +300,11 @@ export default function DeveloperAdminDashboard() {
                                 >
                                     <Building2 size={48} style={{ color: theme.textPrimaryMuted }} className="mx-auto mb-4" />
                                     <p style={{ color: theme.textPrimaryMuted }}>
-                                        Please select a clinic from the dropdown above to view patient inquiries.
+                                        Please select a location from the dropdown above to view patient inquiries.
                                     </p>
                                 </div>
                             ) : (
-                                <PatientInquiryTable clinicId={selectedClinic} />
+                                <PatientInquiryTable clinicId={selectedLocationId} />
                             )}
                         </div>
                     )}
@@ -273,25 +312,24 @@ export default function DeveloperAdminDashboard() {
                     {activeTab === 'analytics' && (
                         <div>
                             <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
-                                Analytics - {getClinicName(selectedClinic || 'all')}
+                                Analytics — {getLocationName(selectedLocationId)}
                             </h2>
-                            {!selectedClinic ? (
+                            {!selectedLocationId ? (
                                 <div className="space-y-6">
-                                    <div>
-                                        <h3 className="text-lg font-semibold mb-3" style={{ color: theme.textPrimary }}>
-                                            Reddington Dental
-                                        </h3>
-                                        <ClinicAnalytics clinicId="reddington" />
-                                    </div>
-                                    <div>
-                                        <h3 className="text-lg font-semibold mb-3" style={{ color: theme.textPrimary }}>
-                                            Belle Mead Dental
-                                        </h3>
-                                        <ClinicAnalytics clinicId="belle_mead" />
-                                    </div>
+                                    {locations.map((loc) => (
+                                        <div key={loc.id}>
+                                            <h3 className="text-lg font-semibold mb-3" style={{ color: theme.textPrimary }}>
+                                                {loc.name}
+                                            </h3>
+                                            <ClinicAnalytics clinicId={loc.id} />
+                                        </div>
+                                    ))}
+                                    {locations.length === 0 && (
+                                        <p style={{ color: theme.textPrimaryMuted }}>No locations available.</p>
+                                    )}
                                 </div>
                             ) : (
-                                <ClinicAnalytics clinicId={selectedClinic} />
+                                <ClinicAnalytics clinicId={selectedLocationId} />
                             )}
                         </div>
                     )}

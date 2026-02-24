@@ -1,155 +1,280 @@
 """
-Clinic Configuration Module
-Centralized configuration for both dental clinics
+Location Configuration Module
+Loads clinic location configuration from Supabase dynamically.
+No hardcoded clinic references — all data comes from the database.
 """
 
 import os
+import logging
 from typing import Dict, Optional
+from pathlib import Path
+from dotenv import load_dotenv
 
-class ClinicConfig:
-    """Configuration for a dental clinic"""
+logger = logging.getLogger(__name__)
+
+# Load environment variables
+backend_env = Path(__file__).resolve().parents[1] / '.env'
+if backend_env.exists():
+    load_dotenv(dotenv_path=backend_env)
+
+
+class LocationConfig:
+    """Configuration for a clinic location"""
 
     def __init__(
         self,
-        clinic_id: str,
+        location_id: str,
+        org_id: str,
         name: str,
-        display_name: str,
+        org_name: str,
         twilio_number: Optional[str] = None,
         notification_email: Optional[str] = None,
         address: Optional[str] = None,
         phone: Optional[str] = None,
-        business_hours: Optional[Dict] = None
+        ring_delay_seconds: int = 25,
     ):
-        self.clinic_id = clinic_id
+        self.location_id = location_id
+        self.org_id = org_id
         self.name = name
-        self.display_name = display_name
-        self.twilio_number = twilio_number or os.getenv(f'TWILIO_{clinic_id.upper()}_NUMBER')
-        self.notification_email = notification_email or os.getenv(f'{clinic_id.upper()}_EMAIL')
+        self.org_name = org_name
+        self.twilio_number = twilio_number
+        self.notification_email = notification_email
         self.address = address or ""
         self.phone = phone or ""
-        self.business_hours = business_hours or self._default_business_hours()
+        self.ring_delay_seconds = ring_delay_seconds
 
-    @staticmethod
-    def _default_business_hours() -> Dict:
-        """Default business hours (9 AM - 5 PM weekdays)"""
-        return {
-            'monday': {'open': '9:00 AM', 'close': '5:00 PM'},
-            'tuesday': {'open': '9:00 AM', 'close': '5:00 PM'},
-            'wednesday': {'open': '9:00 AM', 'close': '5:00 PM'},
-            'thursday': {'open': '9:00 AM', 'close': '5:00 PM'},
-            'friday': {'open': '9:00 AM', 'close': '5:00 PM'},
-            'saturday': {'open': 'Closed', 'close': 'Closed'},
-            'sunday': {'open': 'Closed', 'close': 'Closed'}
-        }
+    @property
+    def display_name(self) -> str:
+        return f"{self.org_name} — {self.name}"
 
     def to_dict(self) -> Dict:
-        """Convert to dictionary"""
         return {
-            'clinic_id': self.clinic_id,
+            'location_id': self.location_id,
+            'org_id': self.org_id,
             'name': self.name,
+            'org_name': self.org_name,
             'display_name': self.display_name,
             'twilio_number': self.twilio_number,
             'notification_email': self.notification_email,
             'address': self.address,
             'phone': self.phone,
-            'business_hours': self.business_hours
+            'ring_delay_seconds': self.ring_delay_seconds,
         }
 
 
-# Clinic configurations
-CLINICS = {
-    'reddington': ClinicConfig(
-        clinic_id='reddington',
-        name='Reddington Dental',
-        display_name='Reddington Dental',
-        # Twilio and email loaded from environment variables
-        address='',  # TODO: Add actual address
-        phone=''     # TODO: Add actual phone
-    ),
-    'belle_mead': ClinicConfig(
-        clinic_id='belle_mead',
-        name='Belle Mead Dental',
-        display_name='Belle Mead Dental',
-        # Twilio and email loaded from environment variables
-        address='',  # TODO: Add actual address
-        phone=''     # TODO: Add actual phone
-    )
-}
+# ---------------------------------------------------------------------------
+# Supabase-backed location loading
+# ---------------------------------------------------------------------------
+
+_supabase_client = None
 
 
-def get_clinic(clinic_id: str) -> Optional[ClinicConfig]:
-    """
-    Get clinic configuration by ID
+def _get_client():
+    """Lazy-init a Supabase client for config lookups."""
+    global _supabase_client
+    if _supabase_client is not None:
+        return _supabase_client
 
-    Args:
-        clinic_id: Clinic identifier ('reddington' or 'belle_mead')
+    from supabase import create_client
 
-    Returns:
-        ClinicConfig object or None if not found
-    """
-    return CLINICS.get(clinic_id)
+    url = os.getenv("SUPABASE_URL")
+    key = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_ANON_KEY")
 
+    if not url or not key:
+        logger.warning("[LocationConfig] Supabase credentials not set")
+        return None
 
-def get_all_clinics() -> Dict[str, ClinicConfig]:
-    """Get all clinic configurations"""
-    return CLINICS
+    for key_name in ["SUPABASE_SERVICE_KEY", "SUPABASE_ANON_KEY"]:
+        candidate = os.getenv(key_name)
+        if not candidate:
+            continue
+        try:
+            _supabase_client = create_client(url, candidate)
+            logger.info(f"[LocationConfig] Supabase client initialized with {key_name}")
+            return _supabase_client
+        except Exception as e:
+            logger.warning(f"[LocationConfig] Init with {key_name} failed: {e}")
 
-
-def get_clinic_by_twilio_number(twilio_number: str) -> Optional[ClinicConfig]:
-    """
-    Get clinic configuration by Twilio phone number
-
-    Args:
-        twilio_number: Twilio phone number (e.g., +15551234567)
-
-    Returns:
-        ClinicConfig object or None if not found
-    """
-    for clinic in CLINICS.values():
-        if clinic.twilio_number == twilio_number:
-            return clinic
     return None
 
 
-def validate_clinic_config() -> Dict[str, bool]:
+def get_location(location_id: str) -> Optional[LocationConfig]:
     """
-    Validate that all required clinic configurations are present
-
-    Returns:
-        Dictionary with validation results for each clinic
+    Fetch a single clinic location by UUID from Supabase.
+    Joins with organizations to get the org name.
     """
-    results = {}
+    client = _get_client()
+    if not client:
+        logger.error("[LocationConfig] No Supabase client — cannot look up location")
+        return None
 
-    for clinic_id, clinic in CLINICS.items():
-        results[clinic_id] = {
-            'has_twilio_number': bool(clinic.twilio_number),
-            'has_notification_email': bool(clinic.notification_email),
-            'is_valid': bool(clinic.twilio_number and clinic.notification_email)
-        }
+    try:
+        result = (
+            client.table('clinic_locations')
+            .select('*, organizations(name)')
+            .eq('id', location_id)
+            .single()
+            .execute()
+        )
+        row = result.data
+        if not row:
+            return None
 
-    return results
+        org_name = ""
+        if row.get("organizations"):
+            org_name = row["organizations"].get("name", "")
+
+        return LocationConfig(
+            location_id=row['id'],
+            org_id=row['org_id'],
+            name=row['name'],
+            org_name=org_name,
+            twilio_number=row.get('twilio_number') or "",
+            notification_email=row.get('notification_email') or "",
+            address=row.get('address') or "",
+            phone=row.get('phone') or "",
+            ring_delay_seconds=row.get('ring_delay_seconds', 25),
+        )
+    except Exception as e:
+        logger.error(f"[LocationConfig] Failed to load location {location_id}: {e}")
+        return None
 
 
-# Environment variable requirements
+def get_location_by_twilio_number(twilio_number: str) -> Optional[LocationConfig]:
+    """
+    Look up a location by its Twilio phone number.
+    Used by SMS webhook and incoming call identification.
+    """
+    client = _get_client()
+    if not client:
+        return None
+
+    try:
+        result = (
+            client.table('clinic_locations')
+            .select('*, organizations(name)')
+            .eq('twilio_number', twilio_number)
+            .limit(1)
+            .execute()
+        )
+        if not result.data:
+            return None
+
+        row = result.data[0]
+        org_name = ""
+        if row.get("organizations"):
+            org_name = row["organizations"].get("name", "")
+
+        return LocationConfig(
+            location_id=row['id'],
+            org_id=row['org_id'],
+            name=row['name'],
+            org_name=org_name,
+            twilio_number=row.get('twilio_number') or "",
+            notification_email=row.get('notification_email') or "",
+            address=row.get('address') or "",
+            phone=row.get('phone') or "",
+            ring_delay_seconds=row.get('ring_delay_seconds', 25),
+        )
+    except Exception as e:
+        logger.error(f"[LocationConfig] Failed to look up Twilio number {twilio_number}: {e}")
+        return None
+
+
+def get_location_by_agent_key(agent_key: str) -> Optional[LocationConfig]:
+    """
+    Look up a location by its agent_key.
+    Used by Twilio webhook routes configured during provisioning.
+    """
+    client = _get_client()
+    if not client:
+        return None
+
+    try:
+        result = (
+            client.table('clinic_locations')
+            .select('*, organizations(name)')
+            .eq('agent_key', agent_key)
+            .eq('is_active', True)
+            .limit(1)
+            .execute()
+        )
+        if not result.data:
+            return None
+
+        row = result.data[0]
+        org_name = ""
+        if row.get("organizations"):
+            org_name = row["organizations"].get("name", "")
+
+        return LocationConfig(
+            location_id=row['id'],
+            org_id=row['org_id'],
+            name=row['name'],
+            org_name=org_name,
+            twilio_number=row.get('twilio_number') or "",
+            notification_email=row.get('notification_email') or "",
+            address=row.get('address') or "",
+            phone=row.get('phone') or "",
+            ring_delay_seconds=row.get('ring_delay_seconds', 25),
+        )
+    except Exception as e:
+        logger.error(f"[LocationConfig] Failed to look up agent_key {agent_key}: {e}")
+        return None
+
+
+def get_locations_for_org(org_id: str) -> list[LocationConfig]:
+    """Get all locations for an organization."""
+    client = _get_client()
+    if not client:
+        return []
+
+    try:
+        result = (
+            client.table('clinic_locations')
+            .select('*, organizations(name)')
+            .eq('org_id', org_id)
+            .eq('is_active', True)
+            .execute()
+        )
+        locations = []
+        for row in result.data or []:
+            org_name = ""
+            if row.get("organizations"):
+                org_name = row["organizations"].get("name", "")
+            locations.append(LocationConfig(
+                location_id=row['id'],
+                org_id=row['org_id'],
+                name=row['name'],
+                org_name=org_name,
+                twilio_number=row.get('twilio_number') or "",
+                notification_email=row.get('notification_email') or "",
+                address=row.get('address') or "",
+                phone=row.get('phone') or "",
+                ring_delay_seconds=row.get('ring_delay_seconds', 25),
+            ))
+        return locations
+    except Exception as e:
+        logger.error(f"[LocationConfig] Failed to load locations for org {org_id}: {e}")
+        return []
+
+
+# ---------------------------------------------------------------------------
+# Environment validation
+# ---------------------------------------------------------------------------
+
 REQUIRED_ENV_VARS = [
     'TWILIO_ACCOUNT_SID',
     'TWILIO_AUTH_TOKEN',
-    'TWILIO_REDDINGTON_NUMBER',
-    'TWILIO_BELLE_MEAD_NUMBER',
     'SENDGRID_API_KEY',
     'SENDGRID_FROM_EMAIL',
-    'REDDINGTON_EMAIL',
-    'BELLE_MEAD_EMAIL'
+    'SUPABASE_URL',
+    'SUPABASE_ANON_KEY',
 ]
 
 
 def check_environment() -> Dict[str, bool]:
-    """
-    Check if all required environment variables are set
-
-    Returns:
-        Dictionary with status of each environment variable
-    """
+    """Check if all required environment variables are set"""
     return {var: bool(os.getenv(var)) for var in REQUIRED_ENV_VARS}
 
 
@@ -158,13 +283,12 @@ def get_missing_env_vars() -> list:
     return [var for var in REQUIRED_ENV_VARS if not os.getenv(var)]
 
 
-# Export commonly used functions
 __all__ = [
-    'CLINICS',
-    'get_clinic',
-    'get_all_clinics',
-    'get_clinic_by_twilio_number',
-    'validate_clinic_config',
+    'LocationConfig',
+    'get_location',
+    'get_location_by_agent_key',
+    'get_location_by_twilio_number',
+    'get_locations_for_org',
     'check_environment',
-    'get_missing_env_vars'
+    'get_missing_env_vars',
 ]

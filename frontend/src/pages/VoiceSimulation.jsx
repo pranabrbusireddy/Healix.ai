@@ -3,7 +3,7 @@ import { Mic, MicOff, PhoneOff, Activity, User, Bot, RefreshCw, Send } from 'luc
 import { GoogleGenAI, Modality, Type } from '@google/genai';
 import { base64ToUint8Array, createPcmBlob, decodeAudioData } from '../utils/audioUtils';
 import { chatWithAgent, resetAgent } from '../services/api';
-import { supabase } from '../services/supabase';
+import { supabase } from '../services/supabaseClient';
 
 const SYSTEM_INSTRUCTION = `
 You are MAYA, a warm, professional, and efficient dental receptionist for a dental clinic.

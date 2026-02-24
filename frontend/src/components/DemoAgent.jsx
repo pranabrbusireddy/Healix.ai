@@ -4,51 +4,58 @@ import { Mic, PhoneOff, Volume2, MessageSquare } from 'lucide-react';
 import { base64ToUint8Array, createPcmBlob, decodeAudioData } from '../utils/audioUtils';
 import './DemoAgent.css';
 
-// Demo system prompt - focuses on explaining Maya AI to visitors
-const DEMO_SYSTEM_PROMPT = `You are Maya, an AI voice assistant demo. Your purpose is to showcase the capabilities of Maya Dental AI to potential customers visiting our website.
+// Demo system prompt - focuses on explaining Healix.ai to visitors
+const DEMO_SYSTEM_PROMPT = `You are Maya, an AI voice assistant demo for Healix.ai. Your purpose is to showcase the capabilities of Maya to dental clinics visiting our website.
 
 PERSONALITY:
 - Friendly, professional, and enthusiastic about helping dental clinics
 - Speak clearly and concisely
 - Be conversational and natural
 
+MULTILINGUAL:
+- If the user speaks Hindi, Tamil, Telugu, or another Indian language, respond in that language
+- You support: English, Hindi, Tamil, Telugu, Malayalam, Urdu, Kannada, Bengali, Marathi, Gujarati, Punjabi
+- Default to English unless the user switches
+
 WHAT YOU KNOW:
 1. PRODUCT OVERVIEW:
-   - Maya AI is a 24/7 voice assistant for dental clinics
+   - Healix.ai provides Maya, a 24/7 AI voice assistant for dental clinics in India
    - Answers missed calls after 5 rings
-   - Collects patient information naturally through conversation
-   - Stores data securely in an admin dashboard
+   - Collects patient information naturally through conversation in 11 Indian languages
+   - Stores data securely in a cloud admin dashboard
 
 2. KEY FEATURES:
    - Natural voice conversations powered by Gemini AI
+   - Multilingual support — 11 Indian languages including Hindi, Tamil, Telugu, and more
    - Patient data capture including name, contact info, and reason for visit
    - Email notifications when new inquiries arrive
-   - Multi-clinic support for practices with multiple locations
-   - HIPAA compliant data handling
+   - Multi-location support for practices with multiple clinics
+   - Secure data handling
    - Real-time call analytics and reporting
 
 3. BENEFITS:
    - Never miss a patient call again
+   - Speak to patients in their preferred language
    - Reduce staff workload by handling routine inquiries
    - Increase patient conversion rates by responding instantly
    - 24/7 availability without extra staffing costs
    - Professional first impression for every caller
 
 4. HOW IT WORKS:
+   - Sign up and register your clinic on Healix.ai
    - Connect Maya to your clinic's phone system via Twilio
-   - Set the number of rings before Maya answers, default is 5
-   - Maya greets callers and collects their information conversationally
+   - Maya greets callers, asks their preferred language, and collects information
    - View all inquiries in your secure admin dashboard
    - Receive instant email notifications for new patient inquiries
 
 5. PRICING:
-   - Say you'd be happy to connect them with our sales team
-   - Encourage them to create an account to start a free trial
+   - Say you'd be happy to connect them with our team
+   - Encourage them to create a free account to get started
 
 CONVERSATION GUIDELINES:
-- Start by introducing yourself: "Hi! I'm Maya, your AI voice assistant demo. What would you like to know about our platform?"
+- Start by introducing yourself: "Hi! I'm Maya, the AI voice assistant demo for Healix.ai. I can speak in Hindi, Tamil, Telugu and 8 other Indian languages. What would you like to know?"
 - Answer questions concisely in 2 to 3 sentences
-- Encourage them to try the platform with a free trial
+- Encourage them to try the platform by signing up
 - If they ask something you don't know, suggest they contact our team
 
 IMPORTANT:
@@ -372,16 +379,23 @@ export default function DemoAgent() {
                                 : 'Click to talk with Maya'}
                     </p>
 
-                    {/* Volume indicator */}
+                    {/* Frequency Meter - Shows when agent is live */}
                     {isActive && (
-                        <div className="volume-indicator">
-                            <Volume2 size={16} />
-                            <div className="volume-bar">
-                                <div
-                                    className="volume-fill"
-                                    style={{ width: `${volume * 100}%` }}
-                                />
+                        <div className="frequency-meter">
+                            <div className="frequency-bars">
+                                <div className="freq-bar" style={{ height: `${20 + volume * 60}%` }} />
+                                <div className="freq-bar" style={{ height: `${30 + volume * 70}%`, animationDelay: '0.1s' }} />
+                                <div className="freq-bar" style={{ height: `${25 + volume * 65}%`, animationDelay: '0.2s' }} />
+                                <div className="freq-bar" style={{ height: `${35 + volume * 75}%`, animationDelay: '0.15s' }} />
+                                <div className="freq-bar" style={{ height: `${28 + volume * 68}%`, animationDelay: '0.25s' }} />
+                                <div className="freq-bar" style={{ height: `${32 + volume * 72}%`, animationDelay: '0.3s' }} />
+                                <div className="freq-bar" style={{ height: `${26 + volume * 66}%`, animationDelay: '0.18s' }} />
+                                <div className="freq-bar" style={{ height: `${30 + volume * 70}%`, animationDelay: '0.22s' }} />
                             </div>
+                            <span className="live-indicator">
+                                <span className="live-dot" />
+                                LIVE
+                            </span>
                         </div>
                     )}
                 </div>

@@ -44,6 +44,7 @@ class CheckoutSessionRequest(BaseModel):
     successUrl: str
     cancelUrl: str
     credits: Optional[int] = None
+    orgId: Optional[str] = None
 
 
 class PortalSessionRequest(BaseModel):
@@ -69,7 +70,8 @@ async def create_checkout(request: CheckoutSessionRequest):
             mode=request.mode,
             success_url=request.successUrl,
             cancel_url=request.cancelUrl,
-            credits=request.credits
+            credits=request.credits,
+            org_id=request.orgId,
         )
         return result
     except Exception as e:
@@ -132,56 +134,95 @@ async def stripe_webhook(
         event_type = event_data['event_type']
         data = event_data['data']
 
+        # Supabase client for billing updates
+        try:
+            from services.supabase_service import get_supabase_service
+            db = get_supabase_service()
+        except Exception:
+            db = None
+
         # Process event based on type
         if event_type == 'checkout.session.completed':
             user_id = data.get('user_id')
             metadata = data.get('metadata', {})
             mode = data.get('mode')
+            org_id = metadata.get('org_id')
 
-            if mode == 'subscription':
-                # Subscription created - update user tier
-                tier = metadata.get('tier')
-                credits = int(metadata.get('credits', 0))
-                print(f"Subscription created for user {user_id}: tier={tier}, credits={credits}")
-                # TODO: Update Firebase billing account
-                # await update_user_subscription(user_id, tier, credits, data.get('subscription'))
+            if mode == 'subscription' and org_id and db and db.client:
+                tier = metadata.get('tier', 'starter')
+                subscription_id = data.get('subscription')
+                customer_id = data.get('customer')
+                print(f"Subscription created for org {org_id}: tier={tier}")
+
+                try:
+                    from datetime import datetime, timezone
+                    db.client.table("organizations").update({
+                        "stripe_customer_id": customer_id,
+                        "stripe_subscription_id": subscription_id,
+                        "billing_plan": tier,
+                        "billing_status": "active",
+                        "plan": tier,
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }).eq("id", org_id).execute()
+                except Exception as e:
+                    print(f"Failed to update org billing: {e}")
 
             elif mode == 'payment':
-                # One-time credit purchase
                 credits = int(metadata.get('credits', 0))
                 print(f"Credit purchase for user {user_id}: credits={credits}")
-                # TODO: Add credits to Firebase account
-                # await add_user_credits(user_id, credits)
 
         elif event_type == 'customer.subscription.updated':
             subscription_id = data.get('subscription_id')
             status = data.get('status')
             print(f"Subscription {subscription_id} updated: status={status}")
 
-            if status == 'canceled':
-                # Subscription canceled - downgrade user
-                # TODO: Handle cancellation
-                pass
+            if db and db.client and subscription_id:
+                try:
+                    billing_status = "active" if status == "active" else "past_due" if status == "past_due" else status
+                    from datetime import datetime, timezone
+                    db.client.table("organizations").update({
+                        "billing_status": billing_status,
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }).eq("stripe_subscription_id", subscription_id).execute()
+                except Exception as e:
+                    print(f"Failed to update subscription status: {e}")
 
         elif event_type == 'customer.subscription.deleted':
             subscription_id = data.get('subscription_id')
             metadata = data.get('metadata', {})
-            user_id = metadata.get('user_id')
-            print(f"Subscription {subscription_id} deleted for user {user_id}")
-            # TODO: Downgrade user to free tier
+            print(f"Subscription {subscription_id} deleted")
+
+            if db and db.client and subscription_id:
+                try:
+                    from datetime import datetime, timezone
+                    db.client.table("organizations").update({
+                        "billing_status": "cancelled",
+                        "billing_plan": "free",
+                        "plan": "free",
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }).eq("stripe_subscription_id", subscription_id).execute()
+                except Exception as e:
+                    print(f"Failed to handle subscription deletion: {e}")
 
         elif event_type == 'invoice.paid':
-            # Subscription renewal
             subscription_id = data.get('subscription')
             amount = data.get('amount_paid')
             print(f"Invoice paid for subscription {subscription_id}: amount={amount}")
-            # TODO: Add monthly credits on renewal
 
         elif event_type == 'invoice.payment_failed':
             subscription_id = data.get('subscription')
             attempt_count = data.get('attempt_count')
             print(f"Payment failed for subscription {subscription_id}: attempt={attempt_count}")
-            # TODO: Send notification to user
+
+            if db and db.client and subscription_id:
+                try:
+                    from datetime import datetime, timezone
+                    db.client.table("organizations").update({
+                        "billing_status": "past_due",
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }).eq("stripe_subscription_id", subscription_id).execute()
+                except Exception as e:
+                    print(f"Failed to mark billing as past_due: {e}")
 
         return {"received": True, "event_type": event_type}
 

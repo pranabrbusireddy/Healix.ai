@@ -7,16 +7,55 @@ const AuthContext = createContext();
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [selectedClinic, setSelectedClinicState] = useState(null);
+    const [selectedLocationId, setSelectedLocationIdState] = useState(null);
+    const [locations, setLocations] = useState([]);
+    const [allOrgs, setAllOrgs] = useState([]);
+
+    const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
+    // Fetch locations for the user's org
+    const fetchLocations = async (orgId) => {
+        if (!orgId) return;
+        try {
+            const res = await fetch(`${API_BASE}/api/org/locations/${orgId}`);
+            if (res.ok) {
+                const data = await res.json();
+                setLocations(data.locations || []);
+            }
+        } catch (err) {
+            console.error('Failed to fetch locations:', err);
+        }
+    };
+
+    // Platform admin: fetch all orgs and all locations
+    const fetchAllOrgs = async () => {
+        try {
+            const res = await fetch(`${API_BASE}/api/admin/clinics?limit=200`);
+            if (res.ok) {
+                const data = await res.json();
+                const orgs = data.clinics || [];
+                setAllOrgs(orgs);
+                // Flatten all locations from all orgs for the locations dropdown
+                const allLocs = orgs.flatMap(org =>
+                    (org.clinic_locations || []).map(loc => ({
+                        ...loc,
+                        orgName: org.name,
+                        org_id: org.id,
+                    }))
+                );
+                setLocations(allLocs);
+            }
+        } catch (err) {
+            console.error('Failed to fetch all orgs:', err);
+        }
+    };
 
     useEffect(() => {
         let isMounted = true;
         let subscription = null;
 
-        // Check for existing session on mount with timeout
         const checkSession = async () => {
             try {
-                // Add timeout to prevent infinite loading
                 const timeoutPromise = new Promise((_, reject) =>
                     setTimeout(() => reject(new Error('Session check timeout')), 5000)
                 );
@@ -26,12 +65,20 @@ export const AuthProvider = ({ children }) => {
 
                 if (isMounted && session) {
                     setUser(session);
-                    // Set default clinic
-                    if (session.role === 'master_admin') {
-                        const saved = authService.getSelectedClinic();
-                        setSelectedClinicState(saved || session.clinicIds?.[0] || 'reddington');
-                    } else if (session.clinicIds?.length > 0) {
-                        setSelectedClinicState(session.clinicIds[0]);
+
+                    // Set default location
+                    const saved = authService.getSelectedLocation();
+                    if (saved) {
+                        setSelectedLocationIdState(saved);
+                    } else if (session.locationIds?.length > 0) {
+                        setSelectedLocationIdState(session.locationIds[0]);
+                    }
+
+                    // Fetch locations: platform admin gets all orgs, others get their org
+                    if (session.role === 'platform_admin') {
+                        fetchAllOrgs();
+                    } else if (session.orgId) {
+                        fetchLocations(session.orgId);
                     }
                 }
             } catch (error) {
@@ -45,9 +92,6 @@ export const AuthProvider = ({ children }) => {
 
         checkSession();
 
-        // Listen for auth state changes
-        // Note: We only handle SIGNED_OUT here; SIGNED_IN is handled by the login() function
-        // to avoid race conditions
         try {
             const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
                 if (!isMounted) return;
@@ -55,9 +99,9 @@ export const AuthProvider = ({ children }) => {
 
                 if (event === 'SIGNED_OUT') {
                     setUser(null);
-                    setSelectedClinicState(null);
+                    setSelectedLocationIdState(null);
+                    setLocations([]);
                 }
-                // SIGNED_IN is handled by login() function to avoid race conditions
             });
             subscription = data?.subscription;
         } catch (e) {
@@ -78,14 +122,19 @@ export const AuthProvider = ({ children }) => {
         const session = await authService.login(email, password);
         console.log('AuthContext: Login returned session:', session?.email, session?.role);
 
-        // Update state synchronously
         setUser(session);
 
-        if (session.role === 'master_admin') {
-            const saved = authService.getSelectedClinic();
-            setSelectedClinicState(saved || session.clinicIds?.[0] || 'reddington');
-        } else if (session.clinicIds?.length > 0) {
-            setSelectedClinicState(session.clinicIds[0]);
+        const saved = authService.getSelectedLocation();
+        if (saved) {
+            setSelectedLocationIdState(saved);
+        } else if (session.locationIds?.length > 0) {
+            setSelectedLocationIdState(session.locationIds[0]);
+        }
+
+        if (session.role === 'platform_admin') {
+            fetchAllOrgs();
+        } else if (session.orgId) {
+            fetchLocations(session.orgId);
         }
 
         console.log('AuthContext: State updated, returning session');
@@ -105,42 +154,38 @@ export const AuthProvider = ({ children }) => {
     const logout = () => {
         authService.logout();
         setUser(null);
-        setSelectedClinicState(null);
+        setSelectedLocationIdState(null);
+        setLocations([]);
     };
 
     /**
-     * Set selected clinic (master admin only)
+     * Set selected location
      */
-    const setSelectedClinic = (clinicId) => {
-        if (user?.role === 'master_admin') {
-            authService.setSelectedClinic(clinicId);
-            setSelectedClinicState(clinicId);
-        }
+    const setSelectedLocation = (locationId) => {
+        authService.setSelectedLocation(locationId);
+        setSelectedLocationIdState(locationId);
     };
 
     /**
-     * Get active clinic ID
+     * Get active location ID
      */
-    const getActiveClinicId = () => {
+    const getActiveLocationId = () => {
         if (!user) return null;
-        if (user.role === 'master_admin') {
-            return selectedClinic;
-        }
-        return user.clinicIds?.[0] || null;
+        return selectedLocationId || user.locationIds?.[0] || null;
     };
 
     /**
-     * Check if master admin
+     * Check if platform admin
      */
-    const isMasterAdmin = () => {
-        return user?.role === 'master_admin';
+    const isPlatformAdmin = () => {
+        return user?.role === 'platform_admin';
     };
 
     /**
-     * Check if clinic admin
+     * Check if org owner
      */
-    const isClinicAdmin = () => {
-        return user?.role === 'clinic_admin';
+    const isOrgOwner = () => {
+        return user?.role === 'org_owner';
     };
 
     /**
@@ -154,19 +199,26 @@ export const AuthProvider = ({ children }) => {
         user,
         loading,
         isAuthenticated: !!user,
-        selectedClinic,
-        setSelectedClinic,
-        getActiveClinicId,
+        selectedLocationId,
+        locations,
+        allOrgs,
+        setSelectedLocation,
+        getActiveLocationId,
         login,
         signUp,
         logout,
-        isMasterAdmin,
-        isClinicAdmin,
-        isDeveloperAdmin: isMasterAdmin, // Alias for compatibility
+        isPlatformAdmin,
+        isOrgOwner,
         hasPermission,
+        // Legacy aliases for compatibility
+        selectedClinic: selectedLocationId,
+        setSelectedClinic: setSelectedLocation,
+        getActiveClinicId: getActiveLocationId,
+        isMasterAdmin: isPlatformAdmin,
+        isDeveloperAdmin: isPlatformAdmin,
+        isClinicAdmin: isOrgOwner,
     };
 
-    // Show loading spinner while checking auth
     if (loading) {
         return (
             <div style={{

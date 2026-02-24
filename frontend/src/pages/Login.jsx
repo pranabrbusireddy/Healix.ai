@@ -43,7 +43,7 @@ export default function Login() {
                 <div className="text-center mb-8">
                     <div className="flex items-center justify-center gap-2 mb-6">
                         <h2 className="text-3xl font-display font-black tracking-tighter uppercase text-gray-900 dark:text-warm-veil hover:scale-105 transition-transform duration-300 cursor-default">
-                            Maya
+                            Healix.ai
                         </h2>
                     </div>
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { Mail, Lock, User, Building2, Eye, EyeOff } from 'lucide-react';
@@ -8,8 +8,9 @@ export default function LandingPage() {
     const { theme } = useTheme();
     const { login, signUp } = useAuth();
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
 
-    const [isSignUp, setIsSignUp] = useState(false);
+    const [isSignUp, setIsSignUp] = useState(searchParams.get('mode') === 'signup');
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -77,7 +78,7 @@ export default function LandingPage() {
         console.log('Navigating with role:', role);
 
         // Use replace to prevent back button issues
-        if (role === 'master_admin' || role === 'developer_admin') {
+        if (role === 'platform_admin' || role === 'master_admin' || role === 'developer_admin') {
             navigate('/developer-admin', { replace: true });
         } else {
             navigate('/clinic-admin', { replace: true });
@@ -98,7 +99,7 @@ export default function LandingPage() {
                         className="text-5xl font-bold mb-2"
                         style={{ color: theme.textPrimaryPrimary }}
                     >
-                        Maya<span style={{ color: theme.accentPrimary }}>.</span>
+                        Healix<span style={{ color: theme.accentPrimary }}>.ai</span>
                     </h1>
                     <p className="text-lg" style={{ color: theme.textPrimarySecondary }}>
                         AI Voice Assistant for Dental Clinics
@@ -330,13 +331,13 @@ export default function LandingPage() {
                 <p className="mt-6 text-center text-sm" style={{ color: theme.textPrimaryMuted }}>
                     {isSignUp
                         ? 'Already have an account? Click Sign In above.'
-                        : 'New to Maya? Click Sign Up to get started.'}
+                        : 'New to Healix.ai? Click Sign Up to get started.'}
                 </p>
                 </div>
 
                 {/* Copyright */}
                 <p className="mt-8 text-center text-sm" style={{ color: theme.textPrimaryMuted }}>
-                    © {new Date().getFullYear()} Maya Dental AI
+                    © {new Date().getFullYear()} Healix.ai
                 </p>
             </div>
         </div>

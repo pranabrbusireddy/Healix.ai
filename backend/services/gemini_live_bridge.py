@@ -68,6 +68,9 @@ async def extract_patient_data_from_transcript(
     )
 
     prompt = f"""Extract patient information from this dental office call transcript.
+The conversation may be in any language (English, Hindi, Tamil, Telugu, Malayalam,
+Urdu, Kannada, Bengali, Marathi, Gujarati, Punjabi, or a mix).
+
 Return a JSON object with these fields (use empty string "" if not mentioned):
 
 {{
@@ -76,10 +79,16 @@ Return a JSON object with these fields (use empty string "" if not mentioned):
   "phoneNumber": "",
   "email": "",
   "insuranceProvider": "",
-  "reasonForVisit": ""
+  "reasonForVisit": "",
+  "preferredLanguage": ""
 }}
 
-Only include information the patient explicitly provided. Do not guess.
+RULES:
+- Only include information the patient explicitly provided. Do not guess.
+- Transliterate all names to Latin script regardless of the source language.
+- For "preferredLanguage", use the ISO 639-1 code of the primary language the
+  patient spoke (en, hi, ta, te, ml, ur, kn, bn, mr, gu, pa). Default to "en".
+- For "reasonForVisit", translate to English if the patient stated it in another language.
 
 TRANSCRIPT:
 {transcript_text}

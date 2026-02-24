@@ -28,7 +28,7 @@ class EmailService:
         else:
             self.sg = SendGridAPIClient(api_key)
 
-        self.from_email = os.getenv('SENDGRID_FROM_EMAIL', 'noreply@mayadental.com')
+        self.from_email = os.getenv('SENDGRID_FROM_EMAIL', 'noreply@healix.ai')
 
     def send_patient_inquiry_notification(
         self,
@@ -128,6 +128,15 @@ class EmailService:
         timestamp = call_metadata.get('timestamp', datetime.now().isoformat()) if call_metadata else datetime.now().isoformat()
         duration = call_metadata.get('duration', 0) if call_metadata else 0
         call_source = call_metadata.get('callSource', 'unknown') if call_metadata else 'unknown'
+        preferred_language = call_metadata.get('preferredLanguage', 'en') if call_metadata else 'en'
+
+        # Map language codes to display names
+        language_names = {
+            'en': 'English', 'hi': 'Hindi', 'ta': 'Tamil', 'te': 'Telugu',
+            'ml': 'Malayalam', 'ur': 'Urdu', 'kn': 'Kannada', 'bn': 'Bengali',
+            'mr': 'Marathi', 'gu': 'Gujarati', 'pa': 'Punjabi',
+        }
+        language_display = language_names.get(preferred_language, preferred_language)
 
         # Format timestamp
         try:
@@ -273,6 +282,10 @@ class EmailService:
                         <div class="info-label">Insurance:</div>
                         <div class="info-value">{insurance}</div>
                     </div>
+                    <div class="info-row">
+                        <div class="info-label">Language:</div>
+                        <div class="info-value">{language_display}</div>
+                    </div>
                 </div>
 
                 <div class="section">
@@ -306,7 +319,7 @@ class EmailService:
                 <div class="footer">
                     <p>This email was sent by Maya, your AI dental assistant.</p>
                     <p style="font-size: 12px; color: #999;">
-                        Powered by <a href="https://mayadental.com" style="color: #06b6d4; text-decoration: none;">MayaDental</a>
+                        Powered by <a href="https://healix.ai" style="color: #06b6d4; text-decoration: none;">Healix.ai</a>
                     </p>
                 </div>
             </div>

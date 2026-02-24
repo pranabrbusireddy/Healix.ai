@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import { Mail, Lock, User, Building2, Eye, EyeOff, ArrowLeft } from 'lucide-react';
+import { Mail, Lock, User, Building2, Eye, EyeOff, ArrowLeft, MapPin, Hash } from 'lucide-react';
 
 export default function AuthPage() {
     const { theme } = useTheme();
@@ -19,11 +19,15 @@ export default function AuthPage() {
         password: '',
         firstName: '',
         lastName: '',
-        clinicName: ''
+        clinicName: '',
+        city: '',
+        state: '',
+        numLocations: 1,
     });
 
     const handleChange = (e) => {
-        setFormData({ ...formData, [e.target.name]: e.target.value });
+        const value = e.target.name === 'numLocations' ? parseInt(e.target.value) || 1 : e.target.value;
+        setFormData({ ...formData, [e.target.name]: value });
         setError('');
     };
 
@@ -34,13 +38,15 @@ export default function AuthPage() {
 
         try {
             if (isSignUp) {
-                // Sign up
                 const result = await signUp({
                     email: formData.email,
                     password: formData.password,
                     firstName: formData.firstName,
                     lastName: formData.lastName,
-                    clinicName: formData.clinicName
+                    clinicName: formData.clinicName,
+                    city: formData.city,
+                    state: formData.state,
+                    numLocations: formData.numLocations,
                 });
 
                 if (result.needsConfirmation) {
@@ -48,13 +54,11 @@ export default function AuthPage() {
                     setIsSignUp(false);
                     setLoading(false);
                 } else {
-                    // Auto login after signup
                     const session = await login(formData.email, formData.password);
                     await new Promise(resolve => setTimeout(resolve, 100));
                     navigateToDashboard(session);
                 }
             } else {
-                // Login
                 const session = await login(formData.email, formData.password);
                 await new Promise(resolve => setTimeout(resolve, 100));
                 navigateToDashboard(session);
@@ -67,13 +71,19 @@ export default function AuthPage() {
     };
 
     const navigateToDashboard = (session) => {
-        const role = session?.role || 'clinic_admin';
+        const role = session?.role || 'org_owner';
 
-        if (role === 'master_admin' || role === 'developer_admin') {
+        if (role === 'platform_admin') {
             navigate('/developer-admin', { replace: true });
         } else {
             navigate('/clinic-admin', { replace: true });
         }
+    };
+
+    const inputStyle = {
+        background: 'rgba(255, 255, 255, 0.05)',
+        border: '1px solid rgba(255, 255, 255, 0.1)',
+        color: '#FFFFFF'
     };
 
     return (
@@ -94,7 +104,7 @@ export default function AuthPage() {
                 {/* Logo */}
                 <div className="text-center mb-8">
                     <h1 className="text-5xl font-bold mb-2 text-white">
-                        Maya<span style={{ color: '#C0C0C0' }}>.</span>
+                        Healix<span style={{ color: '#C0C0C0' }}>.ai</span>
                     </h1>
                     <p className="text-lg text-gray-400">
                         AI Voice Assistant for Dental Clinics
@@ -153,13 +163,9 @@ export default function AuthPage() {
                                             value={formData.firstName}
                                             onChange={handleChange}
                                             required={isSignUp}
-                                            placeholder="John"
+                                            placeholder="Rahul"
                                             className="w-full pl-10 pr-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all"
-                                            style={{
-                                                background: 'rgba(255, 255, 255, 0.05)',
-                                                border: '1px solid rgba(255, 255, 255, 0.1)',
-                                                color: '#FFFFFF'
-                                            }}
+                                            style={inputStyle}
                                         />
                                     </div>
                                 </div>
@@ -173,13 +179,9 @@ export default function AuthPage() {
                                         value={formData.lastName}
                                         onChange={handleChange}
                                         required={isSignUp}
-                                        placeholder="Doe"
+                                        placeholder="Sharma"
                                         className="w-full px-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all"
-                                        style={{
-                                            background: 'rgba(255, 255, 255, 0.05)',
-                                            border: '1px solid rgba(255, 255, 255, 0.1)',
-                                            color: '#FFFFFF'
-                                        }}
+                                        style={inputStyle}
                                     />
                                 </div>
                             </div>
@@ -203,12 +205,74 @@ export default function AuthPage() {
                                         required={isSignUp}
                                         placeholder="Your Dental Clinic"
                                         className="w-full pl-10 pr-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all"
-                                        style={{
-                                            background: 'rgba(255, 255, 255, 0.05)',
-                                            border: '1px solid rgba(255, 255, 255, 0.1)',
-                                            color: '#FFFFFF'
-                                        }}
+                                        style={inputStyle}
                                     />
+                                </div>
+                            </div>
+                        )}
+
+                        {/* City + State (signup only) */}
+                        {isSignUp && (
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-sm font-medium mb-2 text-white">
+                                        City
+                                    </label>
+                                    <div className="relative">
+                                        <MapPin
+                                            className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500"
+                                        />
+                                        <input
+                                            type="text"
+                                            name="city"
+                                            value={formData.city}
+                                            onChange={handleChange}
+                                            placeholder="Mumbai"
+                                            className="w-full pl-10 pr-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all"
+                                            style={inputStyle}
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium mb-2 text-white">
+                                        State
+                                    </label>
+                                    <input
+                                        type="text"
+                                        name="state"
+                                        value={formData.state}
+                                        onChange={handleChange}
+                                        placeholder="Maharashtra"
+                                        className="w-full px-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all"
+                                        style={inputStyle}
+                                    />
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Number of Locations (signup only) */}
+                        {isSignUp && (
+                            <div>
+                                <label className="block text-sm font-medium mb-2 text-white">
+                                    Number of Locations
+                                </label>
+                                <div className="relative">
+                                    <Hash
+                                        className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500"
+                                    />
+                                    <select
+                                        name="numLocations"
+                                        value={formData.numLocations}
+                                        onChange={handleChange}
+                                        className="w-full pl-10 pr-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all appearance-none"
+                                        style={inputStyle}
+                                    >
+                                        <option value={1}>1 location</option>
+                                        <option value={2}>2 locations</option>
+                                        <option value={3}>3 locations</option>
+                                        <option value={4}>4 locations</option>
+                                        <option value={5}>5+ locations</option>
+                                    </select>
                                 </div>
                             </div>
                         )}
@@ -216,7 +280,7 @@ export default function AuthPage() {
                         {/* Email */}
                         <div>
                             <label className="block text-sm font-medium mb-2 text-white">
-                                Email
+                                Business Email
                             </label>
                             <div className="relative">
                                 <Mail
@@ -230,11 +294,7 @@ export default function AuthPage() {
                                     required
                                     placeholder="you@clinic.com"
                                     className="w-full pl-10 pr-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all"
-                                    style={{
-                                        background: 'rgba(255, 255, 255, 0.05)',
-                                        border: '1px solid rgba(255, 255, 255, 0.1)',
-                                        color: '#FFFFFF'
-                                    }}
+                                    style={inputStyle}
                                 />
                             </div>
                         </div>
@@ -257,11 +317,7 @@ export default function AuthPage() {
                                     minLength={6}
                                     placeholder="••••••••"
                                     className="w-full pl-10 pr-12 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all"
-                                    style={{
-                                        background: 'rgba(255, 255, 255, 0.05)',
-                                        border: '1px solid rgba(255, 255, 255, 0.1)',
-                                        color: '#FFFFFF'
-                                    }}
+                                    style={inputStyle}
                                 />
                                 <button
                                     type="button"
@@ -320,13 +376,13 @@ export default function AuthPage() {
                     <p className="mt-6 text-center text-sm text-gray-500">
                         {isSignUp
                             ? 'Already have an account? Click Sign In above.'
-                            : 'New to Maya? Click Sign Up to get started.'}
+                            : 'New to Healix.ai? Click Sign Up to get started.'}
                     </p>
                 </div>
 
                 {/* Copyright */}
                 <p className="mt-8 text-center text-sm text-gray-600">
-                    © {new Date().getFullYear()} Maya Dental AI
+                    &copy; {new Date().getFullYear()} Healix.ai
                 </p>
             </div>
         </div>

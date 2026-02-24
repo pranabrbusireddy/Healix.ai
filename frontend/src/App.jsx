@@ -15,7 +15,7 @@ import './App.css';
  *   / - Marketing home page
  *   /auth - Sign In / Sign Up
  *   /clinic-admin - Clinic admin dashboard (protected)
- *   /developer-admin - Developer admin dashboard (protected)
+ *   /developer-admin - Platform admin dashboard (protected)
  */
 function AppContent() {
   return (
@@ -25,21 +25,21 @@ function AppContent() {
         <Route path="/" element={<HomePage />} />
         <Route path="/auth" element={<AuthPage />} />
 
-        {/* Clinic Admin Routes (Protected) */}
+        {/* Clinic Admin Routes (Protected - org_owner, clinic_admin, staff) */}
         <Route
           path="/clinic-admin"
           element={
-            <ProtectedRoute allowedRoles={['clinic_admin']}>
+            <ProtectedRoute allowedRoles={['org_owner', 'clinic_admin', 'staff']}>
               <ClinicAdminDashboard />
             </ProtectedRoute>
           }
         />
 
-        {/* Developer Admin Routes (Protected) */}
+        {/* Platform Admin Routes (Protected - platform_admin only) */}
         <Route
           path="/developer-admin"
           element={
-            <ProtectedRoute allowedRoles={['developer_admin', 'master_admin']}>
+            <ProtectedRoute allowedRoles={['platform_admin']}>
               <DeveloperAdminDashboard />
             </ProtectedRoute>
           }

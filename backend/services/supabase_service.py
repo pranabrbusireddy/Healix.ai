@@ -2,12 +2,13 @@
 Backend Supabase Service
 Server-side database operations using the service role key.
 Used by Twilio webhook handlers to persist patient inquiries and call logs.
+Multi-tenant: all writes include org_id + location_id.
 """
 
 import os
 import logging
 from datetime import datetime, timezone
-from typing import Dict, Optional, Any
+from typing import Dict, Optional, Any, List
 
 from supabase import create_client, Client
 
@@ -18,17 +19,13 @@ class SupabaseService:
     """Server-side Supabase client for writing patient data and call logs."""
 
     def __init__(self):
-        url = os.getenv("SUPABASE_URL")
-        # Try service key first, then anon key
-        key = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_ANON_KEY")
-
         self.client: Optional[Client] = None
 
-        if not url or not key:
+        url = os.getenv("SUPABASE_URL")
+        if not url:
             logger.warning("Supabase credentials not configured — database writes will fail")
             return
 
-        # Try each key — service key may be invalid format
         for key_name in ["SUPABASE_SERVICE_KEY", "SUPABASE_ANON_KEY"]:
             candidate = os.getenv(key_name)
             if not candidate:
@@ -43,37 +40,118 @@ class SupabaseService:
         logger.error("Could not initialise Supabase client with any available key")
 
     # ------------------------------------------------------------------ #
-    # Patient Inquiries
+    # Organizations
     # ------------------------------------------------------------------ #
 
-    async def save_patient_inquiry(
+    async def create_organization(
         self,
-        clinic_id: str,
-        patient_data: Dict[str, Any],
-        call_sid: Optional[str] = None,
-        call_source: str = "twilio_voice",
-        transcript: Optional[list] = None,
+        name: str,
+        slug: str,
+        business_email: str,
+        city: str = "",
+        state: str = "",
+        num_locations: int = 1,
     ) -> Dict[str, Any]:
-        """
-        Insert a new patient inquiry row.
-
-        Returns the inserted row dict on success, or raises.
-        """
+        """Create a new organization (dental practice)."""
         if not self.client:
             raise RuntimeError("Supabase client not initialised")
 
         now = datetime.now(timezone.utc).isoformat()
         row = {
-            "clinic_id": clinic_id,
+            "name": name,
+            "slug": slug,
+            "business_email": business_email,
+            "city": city,
+            "state": state,
+            "num_locations": num_locations,
+            "plan": "free",
+            "is_active": True,
+            "created_at": now,
+            "updated_at": now,
+        }
+
+        result = self.client.table("organizations").insert(row).execute()
+        logger.info(f"Created organization: {name} ({slug})")
+        return result.data[0] if result.data else row
+
+    # ------------------------------------------------------------------ #
+    # Clinic Locations
+    # ------------------------------------------------------------------ #
+
+    async def create_clinic_location(
+        self,
+        org_id: str,
+        name: str,
+        slug: str,
+        notification_email: str = "",
+        twilio_number: str = "",
+    ) -> Dict[str, Any]:
+        """Create a new clinic location under an organization."""
+        if not self.client:
+            raise RuntimeError("Supabase client not initialised")
+
+        now = datetime.now(timezone.utc).isoformat()
+        row = {
+            "org_id": org_id,
+            "name": name,
+            "slug": slug,
+            "notification_email": notification_email,
+            "twilio_number": twilio_number,
+            "is_active": True,
+            "created_at": now,
+            "updated_at": now,
+        }
+
+        result = self.client.table("clinic_locations").insert(row).execute()
+        logger.info(f"Created location '{name}' for org {org_id}")
+        return result.data[0] if result.data else row
+
+    async def get_org_locations(self, org_id: str) -> List[Dict[str, Any]]:
+        """Get all active locations for an organization."""
+        if not self.client:
+            return []
+
+        result = (
+            self.client.table("clinic_locations")
+            .select("*")
+            .eq("org_id", org_id)
+            .eq("is_active", True)
+            .execute()
+        )
+        return result.data or []
+
+    # ------------------------------------------------------------------ #
+    # Patient Inquiries
+    # ------------------------------------------------------------------ #
+
+    async def save_patient_inquiry(
+        self,
+        org_id: str,
+        location_id: str,
+        patient_data: Dict[str, Any],
+        call_sid: Optional[str] = None,
+        call_source: str = "twilio_voice",
+        transcript: Optional[list] = None,
+        preferred_language: str = "en",
+    ) -> Dict[str, Any]:
+        """Insert a new patient inquiry row."""
+        if not self.client:
+            raise RuntimeError("Supabase client not initialised")
+
+        now = datetime.now(timezone.utc).isoformat()
+        row = {
+            "org_id": org_id,
+            "location_id": location_id,
             "first_name": patient_data.get("firstName", ""),
             "last_name": patient_data.get("lastName", ""),
             "email": patient_data.get("email", ""),
             "phone_number": patient_data.get("phoneNumber", ""),
             "insurance_provider": patient_data.get("insuranceProvider", ""),
             "reason_for_visit": patient_data.get("reasonForVisit", ""),
+            "preferred_language": preferred_language,
             "status": "new",
-            "source": call_source,
-            "call_sid": call_sid,
+            "call_source": call_source,
+            "call_id": call_sid,
             "transcript": transcript,
             "email_sent": False,
             "is_test": False,
@@ -82,7 +160,7 @@ class SupabaseService:
         }
 
         result = self.client.table("patient_inquiries").insert(row).execute()
-        logger.info(f"[{clinic_id}] Saved patient inquiry for {row['first_name']}")
+        logger.info(f"[{location_id}] Saved patient inquiry for {row['first_name']}")
         return result.data[0] if result.data else row
 
     # ------------------------------------------------------------------ #
@@ -91,7 +169,8 @@ class SupabaseService:
 
     async def save_call_log(
         self,
-        clinic_id: str,
+        org_id: str,
+        location_id: str,
         call_sid: str,
         from_number: str,
         to_number: str,
@@ -99,6 +178,7 @@ class SupabaseService:
         status: str = "completed",
         transcript: Optional[list] = None,
         patient_data_collected: bool = False,
+        preferred_language: str = "en",
     ) -> Dict[str, Any]:
         """Insert a call log row."""
         if not self.client:
@@ -106,18 +186,21 @@ class SupabaseService:
 
         now = datetime.now(timezone.utc).isoformat()
         row = {
-            "clinic_id": clinic_id,
+            "org_id": org_id,
+            "location_id": location_id,
             "call_sid": call_sid,
             "from_number": from_number,
             "to_number": to_number,
             "duration": int(duration_seconds),
             "status": status,
+            "preferred_language": preferred_language,
+            "patient_data_collected": patient_data_collected,
             "transcript": transcript,
             "created_at": now,
         }
 
         result = self.client.table("call_logs").insert(row).execute()
-        logger.info(f"[{clinic_id}] Saved call log {call_sid}")
+        logger.info(f"[{location_id}] Saved call log {call_sid}")
         return result.data[0] if result.data else row
 
     # ------------------------------------------------------------------ #
@@ -126,7 +209,8 @@ class SupabaseService:
 
     async def log_email_sent(
         self,
-        clinic_id: str,
+        org_id: str,
+        location_id: str,
         inquiry_id: Optional[str],
         recipient_email: str,
         status: str = "sent",
@@ -137,7 +221,8 @@ class SupabaseService:
             return
 
         row = {
-            "clinic_id": clinic_id,
+            "org_id": org_id,
+            "location_id": location_id,
             "inquiry_id": inquiry_id,
             "recipient_email": recipient_email,
             "status": status,
@@ -148,7 +233,7 @@ class SupabaseService:
         try:
             self.client.table("email_logs").insert(row).execute()
         except Exception as e:
-            logger.error(f"[{clinic_id}] Failed to log email: {e}")
+            logger.error(f"[{location_id}] Failed to log email: {e}")
 
     # ------------------------------------------------------------------ #
     # Update helpers

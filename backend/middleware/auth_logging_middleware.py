@@ -1,30 +1,52 @@
 """
 Authentication Logging Middleware
-Logs all authentication attempts to Firestore security_logs collection
+Logs all authentication attempts to Supabase security_logs table
 """
 
 import os
-from datetime import datetime
+import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from dotenv import load_dotenv
-import firebase_admin
-from firebase_admin import credentials, firestore
 from fastapi import Request
+
+from supabase import create_client, Client
+
+logger = logging.getLogger(__name__)
 
 # Load environment variables
 backend_env = Path(__file__).resolve().parents[1] / '.env'
 if backend_env.exists():
     load_dotenv(dotenv_path=backend_env)
 
-# Initialize Firebase if not already done
-if not firebase_admin._apps:
-    cred_path = os.getenv('GOOGLE_APPLICATION_CREDENTIALS')
-    if cred_path and Path(cred_path).exists():
-        cred = credentials.Certificate(cred_path)
-        firebase_admin.initialize_app(cred)
+# Initialize Supabase client
+_supabase: Client = None
 
-# Get Firestore client
-db = firestore.client() if firebase_admin._apps else None
+def _get_supabase() -> Client:
+    global _supabase
+    if _supabase is not None:
+        return _supabase
+
+    url = os.getenv("SUPABASE_URL")
+    key = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_ANON_KEY")
+
+    if not url or not key:
+        logger.warning("[AuthLogging] Supabase credentials not configured")
+        return None
+
+    for key_name in ["SUPABASE_SERVICE_KEY", "SUPABASE_ANON_KEY"]:
+        candidate = os.getenv(key_name)
+        if not candidate:
+            continue
+        try:
+            _supabase = create_client(url, candidate)
+            logger.info(f"[AuthLogging] Supabase client initialised with {key_name}")
+            return _supabase
+        except Exception as e:
+            logger.warning(f"[AuthLogging] Supabase init with {key_name} failed: {e}")
+
+    logger.error("[AuthLogging] Could not initialise Supabase client")
+    return None
 
 
 async def log_auth_event(
@@ -37,7 +59,7 @@ async def log_auth_event(
     clinic_id: str = None
 ):
     """
-    Log authentication event to Firestore security_logs collection
+    Log authentication event to Supabase security_logs table
 
     Args:
         event_type: 'login_success', 'login_failed', 'logout', 'password_reset', etc.
@@ -48,8 +70,9 @@ async def log_auth_event(
         user_id: User ID (if successful)
         clinic_id: Clinic ID (if applicable)
     """
+    db = _get_supabase()
     if not db:
-        print("[AuthLogging] Firestore not available, logging to console")
+        print(f"[AuthLogging] Supabase not available, logging to console")
         print(f"[AuthLogging] {event_type}: {username} from {request.client.host}")
         return
 
@@ -58,28 +81,27 @@ async def log_auth_event(
         client_host = request.client.host if request.client else 'unknown'
         user_agent = request.headers.get('user-agent', 'unknown')
 
-        # Create log entry
+        # Create log entry matching Supabase security_logs schema
         log_entry = {
-            'timestamp': firestore.SERVER_TIMESTAMP,
-            'eventType': event_type,
+            'event_type': event_type,
             'username': username,
             'success': success,
-            'ipAddress': client_host,
-            'userAgent': user_agent,
+            'ip_address': client_host,
+            'user_agent': user_agent,
         }
 
         # Add optional fields
         if failure_reason:
-            log_entry['failureReason'] = failure_reason
+            log_entry['failure_reason'] = failure_reason
 
         if user_id:
-            log_entry['userId'] = user_id
+            log_entry['user_id'] = user_id
 
         if clinic_id:
-            log_entry['clinicId'] = clinic_id
+            log_entry['clinic_id'] = clinic_id
 
-        # Save to Firestore
-        db.collection('security_logs').add(log_entry)
+        # Save to Supabase
+        db.table('security_logs').insert(log_entry).execute()
 
         print(f"[AuthLogging] Logged {event_type} for {username} from {client_host}")
 
@@ -89,15 +111,7 @@ async def log_auth_event(
 
 
 async def log_login_success(username: str, request: Request, user_id: str, clinic_id: str = None):
-    """
-    Log successful login
-
-    Args:
-        username: Username that logged in
-        request: FastAPI Request object
-        user_id: User ID
-        clinic_id: Clinic ID (if applicable)
-    """
+    """Log successful login"""
     await log_auth_event(
         event_type='login_success',
         username=username,
@@ -109,14 +123,7 @@ async def log_login_success(username: str, request: Request, user_id: str, clini
 
 
 async def log_login_failed(username: str, request: Request, reason: str):
-    """
-    Log failed login attempt
-
-    Args:
-        username: Username that attempted login
-        request: FastAPI Request object
-        reason: Reason for failure ('Invalid password', 'User not found', etc.)
-    """
+    """Log failed login attempt"""
     await log_auth_event(
         event_type='login_failed',
         username=username,
@@ -127,15 +134,7 @@ async def log_login_failed(username: str, request: Request, reason: str):
 
 
 async def log_logout(username: str, request: Request, user_id: str, clinic_id: str = None):
-    """
-    Log logout event
-
-    Args:
-        username: Username that logged out
-        request: FastAPI Request object
-        user_id: User ID
-        clinic_id: Clinic ID (if applicable)
-    """
+    """Log logout event"""
     await log_auth_event(
         event_type='logout',
         username=username,
@@ -147,13 +146,7 @@ async def log_logout(username: str, request: Request, user_id: str, clinic_id: s
 
 
 async def log_password_reset(username: str, request: Request):
-    """
-    Log password reset request
-
-    Args:
-        username: Username requesting password reset
-        request: FastAPI Request object
-    """
+    """Log password reset request"""
     await log_auth_event(
         event_type='password_reset',
         username=username,
@@ -163,14 +156,7 @@ async def log_password_reset(username: str, request: Request):
 
 
 async def log_account_locked(username: str, request: Request, reason: str):
-    """
-    Log account lockout
-
-    Args:
-        username: Username that was locked
-        request: FastAPI Request object
-        reason: Reason for lockout
-    """
+    """Log account lockout"""
     await log_auth_event(
         event_type='account_locked',
         username=username,
@@ -192,11 +178,4 @@ class AuthLoggingMiddleware:
     async def __call__(self, request: Request, call_next):
         # Process request
         response = await call_next(request)
-
-        # Log certain endpoints automatically
-        path = request.url.path
-
-        # Add logic here to automatically log specific routes if needed
-        # For now, we'll use explicit logging in route handlers
-
         return response

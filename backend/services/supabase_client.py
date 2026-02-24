@@ -1,25 +1,43 @@
-# SUPABASE INTEGRATION DISABLED - NOW USING FIREBASE
-# from supabase import create_client, Client
-# import os
+"""
+Supabase Client
+Shared Supabase client for backend services that need direct table access.
+"""
 
-# url: str = os.environ.get("SUPABASE_URL", "")
-# key: str = os.environ.get("SUPABASE_KEY", "")
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+from supabase import create_client, Client
 
-# Mock client if keys are missing
-class MockSupabase:
-    def table(self, name):
-        return self
-    def select(self, *args):
-        return self
-    def insert(self, *args):
-        return self
-    def execute(self):
-        return {"data": [], "error": None}
+# Load environment variables
+backend_env = Path(__file__).resolve().parents[1] / '.env'
+if backend_env.exists():
+    load_dotenv(dotenv_path=backend_env)
 
-def get_supabase_client():
-    print("Warning: Supabase integration is disabled. Firebase is now being used in the frontend.")
-    return MockSupabase()
-    # if not url or not key:
-    #     print("Warning: Supabase credentials not found. Using Mock.")
-    #     return MockSupabase()
-    # return create_client(url, key)
+_client: Client = None
+
+
+def get_supabase_client() -> Client:
+    """Get or create the shared Supabase client."""
+    global _client
+    if _client is not None:
+        return _client
+
+    url = os.getenv("SUPABASE_URL")
+    if not url:
+        print("Warning: SUPABASE_URL not set. Database operations will fail.")
+        return None
+
+    # Try service key first, then anon key
+    for key_name in ["SUPABASE_SERVICE_KEY", "SUPABASE_ANON_KEY"]:
+        candidate = os.getenv(key_name)
+        if not candidate:
+            continue
+        try:
+            _client = create_client(url, candidate)
+            print(f"[SupabaseClient] Initialized with {key_name}")
+            return _client
+        except Exception as e:
+            print(f"[SupabaseClient] Init with {key_name} failed: {e}")
+
+    print("Warning: Could not initialize Supabase client with any available key.")
+    return None

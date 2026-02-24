@@ -95,7 +95,8 @@ def create_checkout_session(
     mode: str,
     success_url: str,
     cancel_url: str,
-    credits: Optional[int] = None
+    credits: Optional[int] = None,
+    org_id: Optional[str] = None,
 ) -> Dict[str, str]:
     """
     Create a Stripe Checkout Session.
@@ -118,8 +119,10 @@ def create_checkout_session(
     # Prepare metadata
     metadata = {
         'user_id': user_id,
-        'price_id': price_id
+        'price_id': price_id,
     }
+    if org_id:
+        metadata['org_id'] = org_id
 
     if credits:
         metadata['credits'] = str(credits)

@@ -50,7 +50,7 @@ export default function SecurityLogs() {
                 username: log.username,
                 ipAddress: log.ip_address,
                 userAgent: log.user_agent,
-                clinicId: log.clinic_id,
+                locationId: log.location_id,
                 failureReason: log.failure_reason,
                 success: log.success
             }));
@@ -71,16 +71,15 @@ export default function SecurityLogs() {
                 id: '1',
                 timestamp: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
                 eventType: 'login_success',
-                username: 'reddington_admin',
+                username: 'clinic_admin',
                 ipAddress: '192.168.1.100',
                 userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
-                clinicId: 'reddington'
             },
             {
                 id: '2',
                 timestamp: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
                 eventType: 'login_failed',
-                username: 'bellemead_admin',
+                username: 'org_owner',
                 ipAddress: '192.168.1.105',
                 userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
                 failureReason: 'Invalid password'
@@ -89,19 +88,17 @@ export default function SecurityLogs() {
                 id: '3',
                 timestamp: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
                 eventType: 'login_success',
-                username: 'developer',
+                username: 'platform_admin',
                 ipAddress: '192.168.1.120',
                 userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
-                clinicId: null
             },
             {
                 id: '4',
                 timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
                 eventType: 'logout',
-                username: 'reddington_admin',
+                username: 'clinic_admin',
                 ipAddress: '192.168.1.100',
                 userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
-                clinicId: 'reddington'
             },
             {
                 id: '5',
@@ -346,9 +343,9 @@ export default function SecurityLogs() {
                                                         {log.failureReason}
                                                     </span>
                                                 )}
-                                                {log.clinicId && (
+                                                {log.locationId && (
                                                     <span className="text-xs">
-                                                        Clinic: {log.clinicId}
+                                                        Location: {log.locationId}
                                                     </span>
                                                 )}
                                             </td>

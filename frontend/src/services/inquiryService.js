@@ -1,6 +1,6 @@
 /**
  * Patient Inquiry Service
- * Handles patient inquiry CRUD operations with clinic isolation
+ * Handles patient inquiry CRUD operations with location isolation
  * Uses Supabase as the database backend
  */
 
@@ -9,10 +9,11 @@ import { supabase } from './supabaseClient';
 /**
  * Create a new patient inquiry
  * @param {Object} inquiryData - Patient inquiry data
- * @param {string} clinicId - Clinic identifier
+ * @param {string} locationId - Location UUID
+ * @param {string} orgId - Organization UUID
  * @returns {Promise<string>} Created inquiry ID
  */
-export async function createInquiry(inquiryData, clinicId) {
+export async function createInquiry(inquiryData, locationId, orgId) {
     try {
         const inquiry = {
             // Patient Data
@@ -23,14 +24,15 @@ export async function createInquiry(inquiryData, clinicId) {
             insurance_provider: inquiryData.insuranceProvider || 'Not provided',
             reason_for_visit: inquiryData.reasonForVisit,
 
-            // Clinic Association
-            clinic_id: clinicId,
+            // Location/Org Association
+            location_id: locationId,
+            org_id: orgId,
+
+            // Language
+            preferred_language: inquiryData.preferredLanguage || 'en',
 
             // Call Metadata
-            call_id: inquiryData.callId || `call_${Date.now()}`,
             call_source: inquiryData.callSource || 'portal_voice',
-            call_start_time: inquiryData.callStartTime || new Date().toISOString(),
-            call_end_time: inquiryData.callEndTime || new Date().toISOString(),
             call_duration: inquiryData.callDuration || 0,
             transcript: inquiryData.transcript || [],
 
@@ -38,8 +40,7 @@ export async function createInquiry(inquiryData, clinicId) {
             email_sent: false,
 
             // Status Tracking
-            status: 'new',
-            is_test: inquiryData.isTest || false
+            status: 'new'
         };
 
         const { data, error } = await supabase
@@ -59,12 +60,12 @@ export async function createInquiry(inquiryData, clinicId) {
 }
 
 /**
- * Get all inquiries for a specific clinic
- * @param {string} clinicId - Clinic identifier
+ * Get all inquiries for a specific location
+ * @param {string} locationId - Location UUID
  * @param {Object} options - Query options
  * @returns {Promise<Array>} Array of inquiries
  */
-export async function getInquiriesByClinic(clinicId, options = {}) {
+export async function getInquiriesByClinic(locationId, options = {}) {
     try {
         const {
             includeTest = false,
@@ -75,20 +76,13 @@ export async function getInquiriesByClinic(clinicId, options = {}) {
         let query = supabase
             .from('patient_inquiries')
             .select('*')
-            .eq('clinic_id', clinicId)
+            .eq('location_id', locationId)
             .order('created_at', { ascending: false });
 
-        // Filter by status if provided
         if (status) {
             query = query.eq('status', status);
         }
 
-        // Exclude test data unless explicitly included
-        if (!includeTest) {
-            query = query.eq('is_test', false);
-        }
-
-        // Add limit
         if (limitCount) {
             query = query.limit(limitCount);
         }
@@ -96,7 +90,6 @@ export async function getInquiriesByClinic(clinicId, options = {}) {
         const { data, error } = await query;
         if (error) throw error;
 
-        // Map to camelCase for frontend compatibility
         return data.map(mapToCamelCase);
     } catch (error) {
         console.error('Error getting inquiries:', error);
@@ -119,7 +112,6 @@ export async function getInquiry(inquiryId) {
 
         if (error) {
             if (error.code === 'PGRST116') {
-                console.log('No inquiry found with ID:', inquiryId);
                 return null;
             }
             throw error;
@@ -149,8 +141,6 @@ export async function updateInquiryStatus(inquiryId, newStatus) {
             .eq('id', inquiryId);
 
         if (error) throw error;
-
-        console.log(`Inquiry ${inquiryId} status updated to: ${newStatus}`);
     } catch (error) {
         console.error('Error updating inquiry status:', error);
         throw error;
@@ -161,19 +151,14 @@ export async function updateInquiryStatus(inquiryId, newStatus) {
  * Update inquiry email notification status
  * @param {string} inquiryId - Inquiry document ID
  * @param {boolean} sent - Whether email was sent successfully
- * @param {string|null} errorMsg - Error message if failed
  * @returns {Promise<void>}
  */
-export async function updateEmailStatus(inquiryId, sent, errorMsg = null) {
+export async function updateEmailStatus(inquiryId, sent) {
     try {
         const update = {
             email_sent: sent,
             updated_at: new Date().toISOString()
         };
-
-        if (sent) {
-            update.email_sent_at = new Date().toISOString();
-        }
 
         const { error } = await supabase
             .from('patient_inquiries')
@@ -181,8 +166,6 @@ export async function updateEmailStatus(inquiryId, sent, errorMsg = null) {
             .eq('id', inquiryId);
 
         if (error) throw error;
-
-        console.log(`Inquiry ${inquiryId} email status updated`);
     } catch (error) {
         console.error('Error updating email status:', error);
         throw error;
@@ -202,8 +185,6 @@ export async function deleteInquiry(inquiryId) {
             .eq('id', inquiryId);
 
         if (error) throw error;
-
-        console.log('Inquiry deleted:', inquiryId);
     } catch (error) {
         console.error('Error deleting inquiry:', error);
         throw error;
@@ -211,18 +192,18 @@ export async function deleteInquiry(inquiryId) {
 }
 
 /**
- * Get inquiry statistics for a clinic
- * @param {string} clinicId - Clinic identifier
+ * Get inquiry statistics for a location
+ * @param {string} locationId - Location UUID
  * @returns {Promise<Object>} Statistics object
  */
-export async function getInquiryStats(clinicId) {
+export async function getInquiryStats(locationId) {
     try {
-        const inquiries = await getInquiriesByClinic(clinicId, {
+        const inquiries = await getInquiriesByClinic(locationId, {
             includeTest: false,
             limitCount: null
         });
 
-        const stats = {
+        return {
             total: inquiries.length,
             new: inquiries.filter(i => i.status === 'new').length,
             contacted: inquiries.filter(i => i.status === 'contacted').length,
@@ -231,8 +212,6 @@ export async function getInquiryStats(clinicId) {
             emailsSent: inquiries.filter(i => i.emailSent).length,
             emailsFailed: inquiries.filter(i => !i.emailSent && i.status !== 'new').length
         };
-
-        return stats;
     } catch (error) {
         console.error('Error getting inquiry stats:', error);
         throw error;
@@ -240,12 +219,12 @@ export async function getInquiryStats(clinicId) {
 }
 
 /**
- * Get recent inquiries (last 7 days)
- * @param {string} clinicId - Clinic identifier
+ * Get recent inquiries (last N days)
+ * @param {string} locationId - Location UUID
  * @param {number} days - Number of days to look back (default: 7)
  * @returns {Promise<Array>} Array of recent inquiries
  */
-export async function getRecentInquiries(clinicId, days = 7) {
+export async function getRecentInquiries(locationId, days = 7) {
     try {
         const cutoffDate = new Date();
         cutoffDate.setDate(cutoffDate.getDate() - days);
@@ -253,8 +232,7 @@ export async function getRecentInquiries(clinicId, days = 7) {
         const { data, error } = await supabase
             .from('patient_inquiries')
             .select('*')
-            .eq('clinic_id', clinicId)
-            .eq('is_test', false)
+            .eq('location_id', locationId)
             .gte('created_at', cutoffDate.toISOString())
             .order('created_at', { ascending: false });
 
@@ -269,20 +247,18 @@ export async function getRecentInquiries(clinicId, days = 7) {
 
 /**
  * Search inquiries by patient name, email, or phone
- * @param {string} clinicId - Clinic identifier
+ * @param {string} locationId - Location UUID
  * @param {string} searchTerm - Search term
  * @returns {Promise<Array>} Array of matching inquiries
  */
-export async function searchInquiries(clinicId, searchTerm) {
+export async function searchInquiries(locationId, searchTerm) {
     try {
-        // Supabase text search using ilike
         const lowerSearch = `%${searchTerm.toLowerCase()}%`;
 
         const { data, error } = await supabase
             .from('patient_inquiries')
             .select('*')
-            .eq('clinic_id', clinicId)
-            .eq('is_test', false)
+            .eq('location_id', locationId)
             .or(`first_name.ilike.${lowerSearch},last_name.ilike.${lowerSearch},email.ilike.${lowerSearch},phone_number.ilike.${lowerSearch}`)
             .order('created_at', { ascending: false });
 
@@ -307,17 +283,14 @@ function mapToCamelCase(inquiry) {
         phoneNumber: inquiry.phone_number,
         insuranceProvider: inquiry.insurance_provider,
         reasonForVisit: inquiry.reason_for_visit,
-        clinicId: inquiry.clinic_id,
-        callId: inquiry.call_id,
+        locationId: inquiry.location_id,
+        orgId: inquiry.org_id,
+        preferredLanguage: inquiry.preferred_language,
         callSource: inquiry.call_source,
-        callStartTime: inquiry.call_start_time,
-        callEndTime: inquiry.call_end_time,
         callDuration: inquiry.call_duration,
         transcript: inquiry.transcript,
         emailSent: inquiry.email_sent,
-        emailSentAt: inquiry.email_sent_at,
         status: inquiry.status,
-        isTest: inquiry.is_test,
         createdAt: inquiry.created_at,
         updatedAt: inquiry.updated_at
     };

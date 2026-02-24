@@ -6,11 +6,16 @@ import { useAuth } from '../context/AuthContext';
 
 /**
  * Navigation Bar Component
- * Updated for dual-clinic system with role-based navigation
+ * Dynamic location dropdown populated from API
  */
 export default function NavBar() {
     const { theme, themeName, toggleTheme } = useTheme();
-    const { user, logout, selectedClinic, setSelectedClinic, isDeveloperAdmin } = useAuth();
+    const {
+        user, logout,
+        selectedLocationId, setSelectedLocation,
+        locations,
+        isPlatformAdmin,
+    } = useAuth();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const navigate = useNavigate();
 
@@ -19,17 +24,16 @@ export default function NavBar() {
         navigate('/');
     };
 
-    const getClinicDisplayName = (clinicId) => {
-        const names = {
-            'reddington': 'Reddington Dental',
-            'belle_mead': 'Belle Mead Dental'
-        };
-        return names[clinicId] || clinicId;
+    const getLocationDisplayName = (locationId) => {
+        const loc = locations.find(l => l.id === locationId);
+        return loc ? loc.name : locationId;
     };
 
     const getRoleDisplayName = () => {
-        if (user?.role === 'developer_admin') return 'Developer Admin';
+        if (user?.role === 'platform_admin') return 'Platform Admin';
+        if (user?.role === 'org_owner') return 'Organization Owner';
         if (user?.role === 'clinic_admin') return 'Clinic Admin';
+        if (user?.role === 'staff') return 'Staff';
         return 'User';
     };
 
@@ -49,17 +53,16 @@ export default function NavBar() {
                             className="text-2xl font-semibold tracking-tight"
                             style={{ color: theme.textPrimary }}
                         >
-                            Maya<span style={{ color: theme.accentPrimary }}>.</span>
+                            Healix<span style={{ color: theme.accentPrimary }}>.ai</span>
                         </span>
 
-                        {/* Portal/Clinic Name */}
                         {user && (
                             <div className="hidden md:flex items-center ml-6 gap-2">
                                 <Building2 className="w-4 h-4" style={{ color: theme.textPrimaryMuted }} />
                                 <span className="text-sm font-medium" style={{ color: theme.textPrimarySecondary }}>
-                                    {user.role === 'developer_admin'
-                                        ? 'Developer Portal'
-                                        : getClinicDisplayName(user.clinicId)}
+                                    {user.role === 'platform_admin'
+                                        ? 'Platform Admin'
+                                        : getLocationDisplayName(selectedLocationId)}
                                 </span>
                             </div>
                         )}
@@ -67,12 +70,12 @@ export default function NavBar() {
 
                     {/* Right Side */}
                     <div className="flex items-center gap-3">
-                        {/* Clinic Switcher (Developer Admin Only) */}
-                        {user && isDeveloperAdmin() && (
+                        {/* Location Switcher */}
+                        {user && locations.length > 1 && (
                             <div className="hidden md:block relative">
                                 <select
-                                    value={selectedClinic || 'reddington'}
-                                    onChange={(e) => setSelectedClinic(e.target.value)}
+                                    value={selectedLocationId || ''}
+                                    onChange={(e) => setSelectedLocation(e.target.value)}
                                     className="appearance-none px-4 py-2 pr-8 rounded-xl text-sm font-medium border focus:outline-none transition-all duration-300"
                                     style={{
                                         backgroundColor: `${theme.accentPrimary}15`,
@@ -80,8 +83,11 @@ export default function NavBar() {
                                         color: theme.accentPrimary
                                     }}
                                 >
-                                    <option value="reddington">Reddington Dental</option>
-                                    <option value="belle_mead">Belle Mead Dental</option>
+                                    {locations.map((loc) => (
+                                        <option key={loc.id} value={loc.id}>
+                                            {loc.name}
+                                        </option>
+                                    ))}
                                 </select>
                                 <ChevronDown
                                     className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none"
@@ -176,16 +182,16 @@ export default function NavBar() {
                         </div>
                     )}
 
-                    {/* Clinic Switcher (Developer Admin Only) */}
-                    {user && isDeveloperAdmin() && (
+                    {/* Location Switcher (Mobile) */}
+                    {user && locations.length > 1 && (
                         <div className="px-4 py-3">
                             <p className="text-xs font-medium mb-2" style={{ color: theme.textPrimaryMuted }}>
-                                VIEWING CLINIC
+                                VIEWING LOCATION
                             </p>
                             <select
-                                value={selectedClinic || 'reddington'}
+                                value={selectedLocationId || ''}
                                 onChange={(e) => {
-                                    setSelectedClinic(e.target.value);
+                                    setSelectedLocation(e.target.value);
                                     setMobileMenuOpen(false);
                                 }}
                                 className="w-full px-4 py-2 rounded-xl text-sm font-medium border focus:outline-none"
@@ -195,8 +201,11 @@ export default function NavBar() {
                                     color: theme.accentPrimary
                                 }}
                             >
-                                <option value="reddington">Reddington Dental</option>
-                                <option value="belle_mead">Belle Mead Dental</option>
+                                {locations.map((loc) => (
+                                    <option key={loc.id} value={loc.id}>
+                                        {loc.name}
+                                    </option>
+                                ))}
                             </select>
                         </div>
                     )}

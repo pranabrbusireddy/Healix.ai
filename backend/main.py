@@ -16,7 +16,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
-logger = logging.getLogger("maya")
+logger = logging.getLogger("healix")
 
 # ---- Path setup (allows running from backend/ or project root) ----
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -26,22 +26,29 @@ try:
     from backend.services.gemini_live_service import get_live_service
     from backend.routes.stripe_routes import router as stripe_router
     from backend.routes.twilio_routes import router as twilio_router
+    from backend.routes.registration_routes import router as registration_router
+    from backend.routes.org_routes import router as org_router
+    from backend.routes.admin_routes import router as admin_router
 except ImportError:
     from agents.orchestrator import Orchestrator
     from services.gemini_live_service import get_live_service
     from routes.stripe_routes import router as stripe_router
     from routes.twilio_routes import router as twilio_router
+    from routes.registration_routes import router as registration_router
+    from routes.org_routes import router as org_router
+    from routes.admin_routes import router as admin_router
 
 
 # ---- App ----
-app = FastAPI(title="MayaDental API", version="2.0.0")
+app = FastAPI(title="Healix.ai API", version="3.0.0")
 
 # ---- CORS ----
 ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://localhost:3000",
     "http://localhost:3001",
-    "https://mayadentalai.vercel.app",
+    "https://healix.ai",
+    "https://www.healix.ai",
 ]
 
 app.add_middleware(
@@ -55,6 +62,9 @@ app.add_middleware(
 # ---- Routers ----
 app.include_router(stripe_router)
 app.include_router(twilio_router, prefix="/api")
+app.include_router(registration_router, prefix="/api")
+app.include_router(org_router, prefix="/api")
+app.include_router(admin_router, prefix="/api")
 
 # ---- Legacy orchestrator (chat endpoint) ----
 orchestrator = Orchestrator()
@@ -145,7 +155,7 @@ def get_history():
 
 @app.get("/")
 def read_root():
-    return {"status": "MayaDental API Running", "version": "2.0.0"}
+    return {"status": "Healix.ai API Running", "version": "3.0.0"}
 
 
 @app.get("/health")
@@ -179,4 +189,4 @@ async def startup():
         logger.info("All required environment variables are set")
 
     logger.info(f"CORS allowed origins: {ALLOWED_ORIGINS}")
-    logger.info("MayaDental API started")
+    logger.info("Healix.ai API started")
