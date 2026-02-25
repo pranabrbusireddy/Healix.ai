@@ -18,7 +18,13 @@ import {
     Menu,
     X,
     Sun,
-    Moon
+    Moon,
+    MapPin,
+    IndianRupee,
+    Languages,
+    Headphones,
+    Globe,
+    Zap
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import DemoAgent from './DemoAgent';
@@ -145,6 +151,7 @@ const faqItems = [
 const navLinks = [
     { label: 'Why Healix.ai?', href: '#why-maya' },
     { label: 'Languages', href: '#languages' },
+    { label: 'Why India?', href: '#built-for-india' },
     { label: 'Features', href: '#features' },
     { label: 'How it Works', href: '#how-it-works' },
     { label: 'Try Maya', href: '#try-maya' },
@@ -422,6 +429,70 @@ export default function HomePage() {
                             }}
                         >
                             {lang.native}
+                        </div>
+                    ))}
+                </div>
+            </section>
+
+            {/* Built for India Section */}
+            <section id="built-for-india" className="india-section">
+                <div className="section-header">
+                    <p className="india-badge">Made in India, for India</p>
+                    <h2 className="section-title">
+                        Why Global Competitors<br />Can't Match Healix.ai
+                    </h2>
+                    <p className="section-subtitle">
+                        International voice AI platforms weren't designed for the Indian healthcare market.
+                        Healix.ai was built from the ground up to solve the real problems Indian clinics face every day.
+                    </p>
+                </div>
+
+                <div className="india-grid">
+                    {[
+                        {
+                            icon: Languages,
+                            title: '11 Indian Languages, Natively',
+                            description: 'Not just translated scripts — Maya thinks and responds natively in Hindi, Tamil, Telugu, Kannada, and 7 more. Global tools offer English or basic Hindi at best.',
+                            vs: 'Global competitors: English-only or broken translations'
+                        },
+                        {
+                            icon: IndianRupee,
+                            title: 'Priced for Indian Clinics',
+                            description: 'Our pricing is built around Indian clinic economics — not Silicon Valley margins. Pay in INR with plans that make sense for a 2-chair practice or a 50-location chain.',
+                            vs: 'Global competitors: $200-500/mo USD pricing'
+                        },
+                        {
+                            icon: MapPin,
+                            title: 'Built for Tier 2 & Tier 3 Cities',
+                            description: 'Maya works on Indian phone networks and handles the way real patients in Coimbatore, Indore, or Vizag actually speak — mixing languages, using local terms, and switching mid-sentence.',
+                            vs: 'Global competitors: Optimized for US/EU accents only'
+                        },
+                        {
+                            icon: Headphones,
+                            title: 'India-Based Support',
+                            description: 'Get help from a team that understands your workflow, your time zone, and your challenges. No waiting for US business hours or explaining what a "polyclinic" is.',
+                            vs: 'Global competitors: Support in US/EU time zones'
+                        },
+                        {
+                            icon: Phone,
+                            title: 'Indian Telecom Integration',
+                            description: 'Seamless integration with Indian phone systems, ISD/STD codes, and Twilio\'s India infrastructure. Handles caller ID formats, regional area codes, and local number porting.',
+                            vs: 'Global competitors: Limited India telecom support'
+                        },
+                        {
+                            icon: Zap,
+                            title: 'Zero Learning Curve',
+                            description: 'Designed for clinic staff who may not be tech-savvy. Simple dashboard in English and Hindi, WhatsApp-style notifications, and setup that takes under an hour.',
+                            vs: 'Global competitors: Complex onboarding built for tech teams'
+                        },
+                    ].map((item, index) => (
+                        <div key={index} className="india-card">
+                            <div className="india-card-icon">
+                                <item.icon size={24} />
+                            </div>
+                            <h3 className="india-card-title">{item.title}</h3>
+                            <p className="india-card-description">{item.description}</p>
+                            <p className="india-card-vs">{item.vs}</p>
                         </div>
                     ))}
                 </div>
