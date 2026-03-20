@@ -156,7 +156,7 @@ Please analyze the current codebase and provide a step-by-step implementation pl
 
 ---
 
-## IMPLEMENTATION PROGRESS (as of 2026-02-06)
+## IMPLEMENTATION PROGRESS (as of 2026-02-25)
 
 ### What Has Been Built
 
@@ -164,22 +164,96 @@ Please analyze the current codebase and provide a step-by-step implementation pl
 The full Twilio → WebSocket → Gemini Live API → Voice pipeline is built and tested. A successful 139-second test call was completed where Maya greeted the caller, collected name (Kiran Reddy), email, and insurance (Sigma).
 
 **Architecture:**
-- Twilio incoming call → POST `/api/twilio/voice/{clinic_id}` → returns TwiML with 25s pause (5-ring delay) + Media Stream connect
-- Twilio Media Stream → WebSocket `/api/twilio/voice-stream/{clinic_id}` → bidirectional audio
+- Twilio incoming call → POST `/api/twilio/voice/{location_id}` → returns TwiML with 25s pause (5-ring delay) + Media Stream connect
+- Twilio Media Stream → WebSocket `/api/twilio/voice-stream/{location_id}` → bidirectional audio
 - Audio: μ-law 8kHz (Twilio) ↔ PCM 16kHz/24kHz (Gemini) via `audioop`
 - Post-call: `gemini-2.5-flash` text model extracts structured patient JSON from transcript → saves to Supabase → sends email to clinic
+- **Call recording**: Twilio REST API starts recording in parallel with Media Stream → recording URL fetched post-call → stored in DB → proxied to browser via `/api/twilio/recording/{call_sid}`
 
 **Key files (backend):**
 | File | Status | Purpose |
 |------|--------|---------|
 | `backend/services/gemini_live_bridge.py` | ✅ Complete | Bridges Twilio Media Streams ↔ Gemini Live API. Audio conversion, session management, post-call transcript extraction |
-| `backend/routes/twilio_routes.py` | ✅ Complete | Webhook handlers: `/voice/{clinic_id}`, `/voice-direct/{clinic_id}`, `/voice-stream/{clinic_id}` (WebSocket), `/status-callback`, `/sms-webhook`, `/health` |
-| `backend/services/supabase_service.py` | ✅ Complete | Server-side DB writes: patient inquiries, call logs, email logs |
+| `backend/routes/twilio_routes.py` | ✅ Complete | Webhook handlers: `/voice/{location_id}`, `/voice-direct/{location_id}`, `/voice-stream/{location_id}` (WebSocket), `/voice/k/{agent_key}`, `/voice-stream/k/{agent_key}`, `/status-callback`, `/sms-webhook`, `/recording/{call_sid}` (proxy), `/health` |
+| `backend/routes/admin_routes.py` | ✅ Complete | Platform admin API: clinic management, Twilio pool, billing, stats |
+| `backend/routes/registration_routes.py` | ✅ Complete | Clinic self-registration (org + location + voice config + user) |
+| `backend/routes/stripe_routes.py` | ✅ Complete | Stripe webhook handler for billing events |
+| `backend/services/supabase_service.py` | ✅ Complete | Server-side DB writes: patient inquiries (with recording_url), call logs (with recording_url), email logs, orgs, locations |
 | `backend/services/email_service.py` | ✅ Complete | SendGrid email notifications with HTML template |
-| `backend/services/twilio_service.py` | ✅ Complete | TwiML generation (with delay + immediate connect variants) |
-| `backend/services/voice_config_service.py` | ✅ Complete | Voice agent system instructions per clinic (Firestore + hardcoded fallback) |
-| `backend/config/clinic_config.py` | ✅ Complete | Clinic configs (reddington, belle_mead) with Twilio numbers, notification emails |
-| `backend/main.py` | ✅ Complete | FastAPI app with CORS, routes, startup logging |
+| `backend/services/twilio_service.py` | ✅ Complete | TwiML generation, `start_call_recording()`, `get_call_recording_url()`, SMS sending |
+| `backend/services/twilio_provisioning_service.py` | ✅ Complete | Twilio number search/purchase/configure/release, pool management |
+| `backend/services/voice_config_service.py` | ✅ Complete | Voice agent system instructions per clinic (Supabase + hardcoded fallback) |
+| `backend/services/stripe_service.py` | ✅ Complete | Stripe billing integration |
+| `backend/config/clinic_config.py` | ✅ Complete | Location configs with `get_location()`, `get_location_by_agent_key()`, `get_location_by_twilio_number()`, includes `whatsapp_number` |
+| `backend/services/prescription_service.py` | ✅ Complete | Prescription CRUD + A5 PDF generation (reportlab). Methods: `create_prescription`, `get_prescription`, `update_prescription`, `list_prescriptions`, `get_specialty_templates`, `generate_pdf` |
+| `backend/routes/prescription_routes.py` | ✅ Complete | 7 endpoints: POST create, GET single, GET pdf, GET pdf/public (signed token), GET list by location, PUT update, GET templates |
+| `backend/services/whatsapp_service.py` | ✅ Complete | WhatsApp via Twilio (`whatsapp:` prefix). Send text/template/media, prescription PDF delivery, message logging, status updates, cost estimation, HMAC token generation/verification |
+| `backend/routes/whatsapp_routes.py` | ✅ Complete | 6 endpoints: POST send, POST send-prescription, GET logs, POST webhook (Twilio status callbacks), POST incoming (patient messages), GET templates |
+| `backend/main.py` | ✅ Complete | FastAPI app with CORS, all route registrations (including prescription_router, whatsapp_router), startup logging |
+
+**Key files (frontend):**
+| File | Status | Purpose |
+|------|--------|---------|
+| `frontend/src/components/HomePage.jsx` | ✅ Complete | Landing page: hero, features, languages, "Built for India" section, demo agent, testimonials, FAQ |
+| `frontend/src/components/LandingPage.jsx` | ✅ Complete | Auth page (sign in/signup) with `?mode=` query param support |
+| `frontend/src/components/DemoAgent.jsx` | ✅ Complete | Browser-based Gemini Live voice demo (no backend needed) |
+| `frontend/src/components/ClinicAdminDashboard.jsx` | ✅ Complete | Clinic portal: Overview, Patient Inquiries, Call Logs, **Prescriptions**, **WhatsApp** (conditional), Analytics, Testing, Voice Script, Billing tabs |
+| `frontend/src/components/DeveloperAdminDashboard.jsx` | ✅ Complete | Platform admin: Overview, Clinics, Twilio Numbers, Billing, **Call Logs**, Location Data, Analytics, Voice Scripts, Security, System Health tabs |
+| `frontend/src/components/PatientInquiryTable.jsx` | ✅ Complete | Searchable/filterable inquiry table with **row click → detail modal**, transcript search |
+| `frontend/src/components/InquiryDetailModal.jsx` | ✅ Complete | Patient info, **audio player** (recording playback via proxy), **transcript viewer** with keyword search + highlighting, MP3 download, **Send WhatsApp** button, **Create Prescription** button |
+| `frontend/src/components/CallLogsTab.jsx` | ✅ Complete | Call log table with stats, **inline transcript expansion**, audio player per call |
+| `frontend/src/components/ClinicAnalytics.jsx` | ✅ Complete | KPI cards: total/new/contacted/scheduled inquiry counts |
+| `frontend/src/components/VoiceAgentLite.jsx` | ✅ Complete | In-portal voice agent testing (Gemini Live from browser) |
+| `frontend/src/components/ChatBot.jsx` | ✅ Complete | Text chatbot with Gemini function calling for data collection |
+| `frontend/src/components/VoiceScriptEditor.jsx` | ✅ Complete | Developer tool to edit voice agent system instructions |
+| `frontend/src/components/SecurityLogs.jsx` | ✅ Complete | Security event log viewer |
+| `frontend/src/components/admin/ClinicManagement.jsx` | ✅ Complete | Manage clinic organizations and locations |
+| `frontend/src/components/admin/TwilioNumberPool.jsx` | ✅ Complete | Twilio number inventory and assignment |
+| `frontend/src/components/admin/BillingOverview.jsx` | ✅ Complete | Billing dashboard |
+| `frontend/src/components/PrescriptionForm.jsx` | ✅ Complete | Modal form for creating/editing prescriptions. Pre-fills from inquiry. Specialty-aware medication autocomplete. Doctor info persisted in localStorage. Save Draft / Finalize buttons |
+| `frontend/src/components/PrescriptionList.jsx` | ✅ Complete | Paginated prescription table (Date, Patient, Doctor, Diagnosis, Status). Actions: View PDF, Edit (draft), **Send via WhatsApp** (finalized). Search filter |
+| `frontend/src/components/PrescriptionViewer.jsx` | ✅ Complete | Modal with iframe PDF viewer. Download + Print buttons |
+| `frontend/src/components/SendWhatsAppModal.jsx` | ✅ Complete | Dual-mode modal: send freeform/template WhatsApp to inquiry patient OR send prescription PDF via WhatsApp. Template picker with variable fill |
+| `frontend/src/components/WhatsAppLogsTab.jsx` | ✅ Complete | WhatsApp message log table for location. Summary cards (total, sent, delivered, failed). Direction/status filters. Pagination |
+| `frontend/src/services/prescriptionService.js` | ✅ Complete | 6 functions: `createPrescription`, `getPrescription`, `updatePrescription`, `getPrescriptionPdf`, `listPrescriptions`, `getSpecialtyTemplates` |
+| `frontend/src/services/whatsappService.js` | ✅ Complete | 4 functions: `sendWhatsApp`, `sendPrescriptionWhatsApp`, `getWhatsAppLogs`, `getWhatsAppTemplates` |
+| `frontend/src/services/inquiryService.js` | ✅ Complete | Patient inquiry CRUD + `getCallLogsByLocation()` + camelCase mapping (includes `recordingUrl`, `callId`) |
+| `frontend/src/context/AuthContext.jsx` | ✅ Complete | Auth with role-based routing, `allOrgs` for platform admin, `locations` includes `whatsapp_number` |
+| `frontend/src/context/ThemeContext.jsx` | ✅ Complete | Light/dark mode theme system |
+
+### Database Schema (Supabase)
+
+**Migrations:**
+| Migration | Purpose |
+|-----------|---------|
+| `001_initial_schema.sql` | Original dual-clinic schema |
+| `002_create_admin_user.sql` | Admin user creation |
+| `003_verify_all_tables.sql` | Schema verification |
+| `004_saas_multi_tenant.sql` | Multi-tenant: organizations, clinic_locations, updated users/inquiries/call_logs |
+| `005_onboarding_and_billing.sql` | Onboarding events, twilio_number_pool, agent_key, agent_status, Stripe fields |
+| `006_specialty_configs.sql` | Specialty configs with prescription_templates, diagnosis_codes, chief_complaints |
+| `007_verification_system.sql` | Email/phone verification for onboarding |
+| `008_onboarding_fixes.sql` | Onboarding flow fixes |
+| `009_location_slug_unique.sql` | Unique constraint on location slugs |
+| `010_multi_location_enhancement.sql` | Adds `business_hours`, `whatsapp_number`, `timezone`, `specialty_key` to clinic_locations |
+| `011_prescriptions_table.sql` | ✅ Prescriptions table with doctor/patient info, medications JSONB, WhatsApp delivery tracking |
+| `012_whatsapp_logs.sql` | ✅ WhatsApp message logs with direction, type, status, cost tracking, FK to inquiries/prescriptions |
+
+**Key Tables:**
+- `organizations` — Billing entities with status (pending_setup/active/suspended/cancelled), Stripe fields, `specialty_key`
+- `clinic_locations` — Physical locations with twilio_number, agent_key, agent_status, webhook_configured, `whatsapp_number`, `business_hours`, `timezone`
+- `users` — Roles: platform_admin, org_owner, clinic_admin, staff
+- `patient_inquiries` — Voice/chat data collection (name, email, phone, insurance, reason, transcript JSONB, recording_url, call_id)
+- `call_logs` — Inbound calls (call_sid, from_number, duration, transcript JSONB, recording_url, patient_data_collected)
+- `chat_logs` — Text chat sessions
+- `email_logs` — Email delivery records
+- `voice_flow_configs` — Per-location AI system instructions
+- `security_logs` — Login/access events
+- `twilio_number_pool` — Available/assigned phone numbers
+- `onboarding_events` — Clinic setup audit trail
+- `specialty_configs` — Per-specialty prescription templates, diagnosis codes, chief complaints (9 specialties seeded)
+- `prescriptions` — Prescription records with doctor/patient info, medications JSONB, WhatsApp delivery tracking (`whatsapp_sent`, `whatsapp_sent_at`, `whatsapp_message_sid`). Status: draft/finalized/sent/cancelled
+- `whatsapp_logs` — WhatsApp message history per location. Direction: outbound/inbound. Type: text/template/media/prescription_pdf. Status: queued/sent/delivered/read/failed/received. Tracks `estimated_cost` per message
 
 ### Critical Technical Details (READ BEFORE MAKING CHANGES)
 
@@ -200,13 +274,41 @@ The full Twilio → WebSocket → Gemini Live API → Voice pipeline is built an
 - Convert: PCM 24kHz → μ-law 8kHz (for Twilio output)
 - Uses Python `audioop` module (deprecated in 3.11, removed in 3.13 — will need `audioop-lts` on upgrade)
 
+**Call Recording:**
+- Recording is started via Twilio REST API (`client.calls(sid).recordings.create()`) — NOT TwiML `<Record>` (incompatible with `<Connect><Stream>`)
+- `start_call_recording()` called on WebSocket `start` event via `asyncio.to_thread()` (Twilio SDK is synchronous)
+- Recording URL fetched post-call via `get_call_recording_url()` also wrapped in `asyncio.to_thread()`
+- Recording URL stored in both `patient_inquiries.recording_url` and `call_logs.recording_url`
+- Status callback also captures `RecordingUrl` as fallback
+- Browser access via proxy endpoint `GET /api/twilio/recording/{call_sid}` — fetches from Twilio with auth credentials using `httpx`
+- **Transcripts only contain Maya's side** (`role: "assistant"`). Caller speech is NOT transcribed in real-time by Gemini native audio.
+
 **Post-Call Flow (in `twilio_routes.py` finally block):**
 1. Close Gemini session
-2. Extract patient data from transcript using `gemini-2.5-flash` text model
-3. Save patient inquiry to Supabase `patient_inquiries` table
-4. Send email notification to clinic via SendGrid
-5. Log email in `email_logs` table
-6. Save call log to `call_logs` table
+2. Wait 3s for Twilio to finalize recording
+3. Fetch recording URL from Twilio API
+4. Extract patient data from transcript using `gemini-2.5-flash` text model
+5. Save patient inquiry to Supabase (with recording_url)
+6. Send email notification to clinic via SendGrid
+7. Log email in `email_logs` table
+8. Save call log to Supabase (with recording_url)
+
+### Deployment
+
+**Frontend:** Deployed to Vercel at **https://healixdental.vercel.app**
+- Vercel project name: `healixdental`
+- Env vars set via `vercel env add`: `VITE_GEMINI_API_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+- `VITE_API_URL` defaults to `http://localhost:8000` — recording proxy only works when backend is running
+- Deploy command: `cd frontend && vercel --prod --yes`
+- Deployment protection is OFF (public access)
+
+**Backend:** Local only (FastAPI + ngrok)
+- Not deployed to any cloud service yet
+- ngrok URL changes every restart — must update `PUBLIC_URL` and Twilio webhook
+
+**Platform Admin Login:**
+- Credentials stored in password manager (never commit to repo)
+- Role: `platform_admin`
 
 ### Environment Setup Required to Run
 
@@ -244,21 +346,51 @@ Then update `PUBLIC_URL` in `backend/.env` and set the ngrok URL as the Twilio v
 - Voice webhook URL: `{PUBLIC_URL}/api/twilio/voice/belle_mead` (POST)
 - Status callback: `{PUBLIC_URL}/api/twilio/status-callback` (POST)
 - SMS webhook: `{PUBLIC_URL}/api/twilio/sms-webhook` (POST)
+- WhatsApp status callback: `{PUBLIC_URL}/api/whatsapp/webhook` (POST)
+- WhatsApp incoming messages: `{PUBLIC_URL}/api/whatsapp/incoming` (POST)
+
+**Backend dependencies (`backend/requirements.txt`):**
+- `reportlab>=4.0.0` — A5 PDF generation for prescriptions (free, BSD license)
 
 ### Known Issues
 - `SUPABASE_SERVICE_KEY` has invalid JWT format — anon key fallback works fine for now
-- Supabase RLS policies are permissive (`USING (true)`) — needs proper clinic isolation
-- `call_logs` table doesn't have `patient_data_collected` column (parameter is passed but not written)
+- Supabase RLS policies are correctly org-scoped via `auth_user_org_id()` helper function (migration 006). All data tables enforce `org_id = auth_user_org_id() OR is_platform_admin()`. No permissive `USING (true)` policies remain on user-facing tables.
 - `audioop` deprecated in Python 3.11, removed in 3.13
-- `backend/test_gemini_live.py` is a leftover test file — can be deleted
 - ngrok free tier URL changes every restart — must update `PUBLIC_URL` and Twilio webhook each time
+- Recording proxy (`/api/twilio/recording/{call_sid}`) requires backend running — won't work on Vercel-only deployment
+- Transcripts only contain Maya's utterances (Gemini native audio doesn't return caller speech as text)
+- WhatsApp requires Twilio WhatsApp Business sender to be approved (sandbox works for testing)
+- WhatsApp prescription PDF delivery requires `PUBLIC_URL` to be publicly accessible (HMAC-signed URL, 5-min TTL)
+
+### Phase 3 Implementation Progress (as of 2026-03-18)
+
+**Feature B — Smart Prescription PDF Generator: ✅ COMPLETE**
+- Migration 011: `prescriptions` table with doctor/patient info, medications JSONB, WhatsApp fields
+- Backend: `prescription_service.py` (CRUD + A5 PDF via reportlab), `prescription_routes.py` (7 endpoints)
+- Frontend: `PrescriptionForm.jsx`, `PrescriptionList.jsx`, `PrescriptionViewer.jsx`, `prescriptionService.js`
+- Dashboard integration: Prescriptions tab in ClinicAdminDashboard, "Create Prescription" button in InquiryDetailModal
+- End-to-end tested: 14 service-layer tests passed, HTTP API tests passed, frontend build passed
+
+**Feature A — WhatsApp Notification Engine: ✅ COMPLETE**
+- Migration 012: `whatsapp_logs` table with direction/type/status/cost tracking
+- Backend: `whatsapp_service.py` (send text/template/media, prescription PDF delivery, logging, HMAC tokens), `whatsapp_routes.py` (6 endpoints)
+- Frontend: `SendWhatsAppModal.jsx`, `WhatsAppLogsTab.jsx`, `whatsappService.js`
+- Dashboard integration: WhatsApp tab (conditional on `whatsapp_number`), "Send WhatsApp" buttons in InquiryDetailModal + PrescriptionList
+- End-to-end tested: service-layer + HTTP route tests passed, frontend build passed
+
+**Feature C — Multi-location Enhancement: ✅ COMPLETE (done before Phase 3)**
+- Migration 010: Added `business_hours`, `whatsapp_number`, `timezone`, `specialty_key` to clinic_locations
 
 ### What Still Needs to Be Done
-- [ ] **Test the full post-call extraction flow** — call Belle Mead number, verify patient data is extracted from transcript, saved to Supabase, and email is sent to clinic
+- [x] ~~WhatsApp Business integration~~ ✅ Complete
+- [x] ~~Smart Prescription PDF Generator~~ ✅ Complete
 - [ ] Purchase and configure Twilio number for Reddington Dental
-- [ ] Frontend: clinic admin dashboard showing call logs, patient inquiries, transcripts
-- [ ] Frontend: in-portal voice agent and chatbot testing interface
-- [ ] Frontend: developer admin dashboard with clinic switcher
-- [ ] Proper Supabase RLS policies for clinic data isolation
+- [x] ~~Proper Supabase RLS policies for clinic data isolation~~ ✅ Already done in migration 006 + app-level org checks added
 - [ ] HIPAA-compliant data handling review
-- [ ] Production deployment (currently local + ngrok only)
+- [ ] Production backend deployment (currently local + ngrok only)
+- [ ] Twilio WhatsApp Business sender approval (currently sandbox only)
+- [ ] Multi-language voice agent support (11 Indian languages advertised on landing page)
+- [ ] SMS notifications (two-way)
+- [ ] Smart reports & CSV export
+- [ ] Automated follow-up workflows
+- [ ] AI call quality scoring
