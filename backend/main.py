@@ -28,6 +28,7 @@ try:
     from backend.routes.verification_routes import router as verification_router
     from backend.routes.prescription_routes import router as prescription_router
     from backend.routes.whatsapp_routes import router as whatsapp_router
+    from backend.routes.analytics_routes import router as analytics_router
 except ImportError:
     from routes.stripe_routes import router as stripe_router
     from routes.twilio_routes import router as twilio_router
@@ -38,6 +39,7 @@ except ImportError:
     from routes.verification_routes import router as verification_router
     from routes.prescription_routes import router as prescription_router
     from routes.whatsapp_routes import router as whatsapp_router
+    from routes.analytics_routes import router as analytics_router
 
 
 # ---- Rate Limiting ----
@@ -91,6 +93,7 @@ app.include_router(onboarding_router, prefix="/api")
 app.include_router(verification_router, prefix="/api")
 app.include_router(prescription_router, prefix="/api")
 app.include_router(whatsapp_router, prefix="/api")
+app.include_router(analytics_router, prefix="/api")
 
 # ---- Health / Root ----
 
