@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../services/supabaseClient';
@@ -6,7 +6,7 @@ import OnboardingWizard from './OnboardingWizard';
 import NavBar from './NavBar';
 import PatientInquiryTable from './PatientInquiryTable';
 import ClinicAnalytics from './ClinicAnalytics';
-import AnalyticsDashboard from './AnalyticsDashboard';
+const AnalyticsDashboard = React.lazy(() => import('./AnalyticsDashboard'));
 import VoiceAgentLite from './VoiceAgentLite';
 import ChatBot from './ChatBot';
 import CallLogsTab from './CallLogsTab';
@@ -322,7 +322,9 @@ export default function ClinicAdminDashboard() {
                             <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
                                 Analytics & Performance
                             </h2>
-                            <AnalyticsDashboard clinicId={locationId} />
+                            <Suspense fallback={<div style={{ padding: '40px', textAlign: 'center', color: theme.textMuted }}>Loading analytics...</div>}>
+                                <AnalyticsDashboard clinicId={locationId} />
+                            </Suspense>
                         </div>
                     )}
 

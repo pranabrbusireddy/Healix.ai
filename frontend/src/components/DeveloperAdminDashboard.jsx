@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import React, { useState, Suspense } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import NavBar from './NavBar';
 import PatientInquiryTable from './PatientInquiryTable';
 import ClinicAnalytics from './ClinicAnalytics';
-import AnalyticsDashboard from './AnalyticsDashboard';
+const AnalyticsDashboard = React.lazy(() => import('./AnalyticsDashboard'));
 import VoiceScriptEditor from './VoiceScriptEditor';
 import SecurityLogs from './SecurityLogs';
 import ClinicManagement from './admin/ClinicManagement';
@@ -341,23 +341,25 @@ export default function DeveloperAdminDashboard() {
                             <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
                                 Analytics — {getLocationName(selectedLocationId)}
                             </h2>
-                            {!selectedLocationId ? (
-                                <div className="space-y-6">
-                                    {locations.map((loc) => (
-                                        <div key={loc.id}>
-                                            <h3 className="text-lg font-semibold mb-3" style={{ color: theme.textPrimary }}>
-                                                {loc.name}
-                                            </h3>
-                                            <AnalyticsDashboard clinicId={loc.id} />
-                                        </div>
-                                    ))}
-                                    {locations.length === 0 && (
-                                        <p style={{ color: theme.textMuted }}>No locations available.</p>
-                                    )}
-                                </div>
-                            ) : (
-                                <AnalyticsDashboard clinicId={selectedLocationId} />
-                            )}
+                            <Suspense fallback={<div style={{ padding: '40px', textAlign: 'center', color: theme.textMuted }}>Loading analytics...</div>}>
+                                {!selectedLocationId ? (
+                                    <div className="space-y-6">
+                                        {locations.map((loc) => (
+                                            <div key={loc.id}>
+                                                <h3 className="text-lg font-semibold mb-3" style={{ color: theme.textPrimary }}>
+                                                    {loc.name}
+                                                </h3>
+                                                <AnalyticsDashboard clinicId={loc.id} />
+                                            </div>
+                                        ))}
+                                        {locations.length === 0 && (
+                                            <p style={{ color: theme.textMuted }}>No locations available.</p>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <AnalyticsDashboard clinicId={selectedLocationId} />
+                                )}
+                            </Suspense>
                         </div>
                     )}
 
