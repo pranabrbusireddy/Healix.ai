@@ -1,18 +1,29 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { supabase } from '../services/supabaseClient';
+import OnboardingWizard from './OnboardingWizard';
 import NavBar from './NavBar';
 import PatientInquiryTable from './PatientInquiryTable';
 import ClinicAnalytics from './ClinicAnalytics';
+import AnalyticsDashboard from './AnalyticsDashboard';
 import VoiceAgentLite from './VoiceAgentLite';
 import ChatBot from './ChatBot';
+import CallLogsTab from './CallLogsTab';
+import ClinicBilling from './ClinicBilling';
+import PrescriptionList from './PrescriptionList';
+import WhatsAppLogsTab from './WhatsAppLogsTab';
 import {
     LayoutDashboard,
     Users,
     BarChart3,
     TestTube,
     FileText,
-    LogOut
+    LogOut,
+    Phone,
+    CreditCard,
+    Pill,
+    MessageCircle
 } from 'lucide-react';
 
 /**
@@ -25,6 +36,21 @@ export default function ClinicAdminDashboard() {
     const locationId = getActiveLocationId();
 
     const [activeTab, setActiveTab] = useState('overview');
+    const [specialtyKey, setSpecialtyKey] = useState('general_practice');
+
+    // Fetch specialty key from org
+    useEffect(() => {
+        if (user?.orgId) {
+            supabase
+                .from('organizations')
+                .select('specialty_key')
+                .eq('id', user.orgId)
+                .single()
+                .then(({ data }) => {
+                    if (data?.specialty_key) setSpecialtyKey(data.specialty_key);
+                });
+        }
+    }, [user?.orgId]);
 
     // Get location name from locations array
     const getLocationName = () => {
@@ -38,12 +64,60 @@ export default function ClinicAdminDashboard() {
         return user?.orgName || 'Your Clinic';
     };
 
+    // --- Org status check ---
+    const [orgStatus, setOrgStatus] = useState(null);
+
+    useEffect(() => {
+        if (user?.orgId) {
+            supabase
+                .from('organizations')
+                .select('status')
+                .eq('id', user.orgId)
+                .single()
+                .then(({ data }) => setOrgStatus(data?.status || 'active'));
+        }
+    }, [user?.orgId]);
+
+    // 1. Loading guard — prevents flash while fetching org status
+    if (orgStatus === null) {
+        return (
+            <div className="min-h-screen flex items-center justify-center">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2"
+                    style={{ borderColor: theme.accentPrimary }} />
+            </div>
+        );
+    }
+
+    // 2. Onboarding wizard — replaces dashboard for pending orgs
+    if (orgStatus === 'pending_setup') {
+        return (
+            <div className="min-h-screen" style={{ background: theme.bgPrimary }}>
+                <NavBar currentView="CLINIC_ADMIN" onNavigate={() => {}} />
+                <OnboardingWizard
+                    orgId={user?.orgId}
+                    locationId={locationId}
+                    clinicName={getOrgName()}
+                    onComplete={() => setOrgStatus('active')}
+                />
+            </div>
+        );
+    }
+
+    // 3. Normal dashboard render
     const tabs = [
         { id: 'overview', label: 'Overview', icon: LayoutDashboard },
         { id: 'patients', label: 'Patient Inquiries', icon: Users },
+        { id: 'calls', label: 'Call Logs', icon: Phone },
+        { id: 'prescriptions', label: 'Prescriptions', icon: Pill },
+        ...(locations.find(l => l.id === locationId)?.whatsapp_number
+            ? [{ id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle }]
+            : []),
         { id: 'analytics', label: 'Analytics', icon: BarChart3 },
         { id: 'testing', label: 'Testing', icon: TestTube },
-        { id: 'script', label: 'Voice Script', icon: FileText }
+        { id: 'script', label: 'Voice Script', icon: FileText },
+        ...(['org_owner', 'clinic_admin', 'platform_admin'].includes(user?.role)
+            ? [{ id: 'billing', label: 'Billing', icon: CreditCard }]
+            : []),
     ];
 
     const TabButton = ({ tab }) => {
@@ -78,7 +152,7 @@ export default function ClinicAdminDashboard() {
                         <h1 className="text-2xl md:text-3xl font-bold mb-2" style={{ color: theme.textPrimary }}>
                             {getOrgName()}
                         </h1>
-                        <p style={{ color: theme.textPrimaryMuted }}>
+                        <p style={{ color: theme.textMuted }}>
                             Welcome, {user?.username} — {getLocationName()}
                         </p>
                     </div>
@@ -95,30 +169,6 @@ export default function ClinicAdminDashboard() {
                         <span>Logout</span>
                     </button>
                 </div>
-
-                {/* Pending Setup Banner */}
-                {locations.length > 0 && !locations.some(l => l.agent_status === 'active' || l.twilio_number) && (
-                    <div
-                        className="mb-6 p-4 rounded-xl flex items-start gap-3"
-                        style={{
-                            background: '#fef9c3',
-                            border: '1px solid #fde68a',
-                        }}
-                    >
-                        <div className="flex-shrink-0 mt-0.5">
-                            <svg width="20" height="20" viewBox="0 0 20 20" fill="#ca8a04"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zm0 3a1 1 0 011 1v4a1 1 0 11-2 0V6a1 1 0 011-1zm0 8a1 1 0 100 2 1 1 0 000-2z"/></svg>
-                        </div>
-                        <div>
-                            <p className="font-semibold text-sm" style={{ color: '#92400e' }}>
-                                Your clinic is being set up
-                            </p>
-                            <p className="text-sm mt-1" style={{ color: '#92400e' }}>
-                                Our team is reviewing your registration and will activate your Maya voice agent shortly.
-                                You&apos;ll receive a dedicated phone number once setup is complete.
-                            </p>
-                        </div>
-                    </div>
-                )}
 
                 {/* Active Phone Number Display */}
                 {locations.some(l => l.twilio_number) && (
@@ -180,7 +230,7 @@ export default function ClinicAdminDashboard() {
                                         <h3 className="font-semibold mb-1" style={{ color: theme.textPrimary }}>
                                             View Inquiries
                                         </h3>
-                                        <p className="text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                        <p className="text-sm" style={{ color: theme.textMuted }}>
                                             Manage patient inquiries
                                         </p>
                                     </button>
@@ -199,7 +249,7 @@ export default function ClinicAdminDashboard() {
                                         <h3 className="font-semibold mb-1" style={{ color: theme.textPrimary }}>
                                             Test Voice Agent
                                         </h3>
-                                        <p className="text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                        <p className="text-sm" style={{ color: theme.textMuted }}>
                                             Try your voice agent
                                         </p>
                                     </button>
@@ -218,7 +268,7 @@ export default function ClinicAdminDashboard() {
                                         <h3 className="font-semibold mb-1" style={{ color: theme.textPrimary }}>
                                             View Analytics
                                         </h3>
-                                        <p className="text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                        <p className="text-sm" style={{ color: theme.textMuted }}>
                                             Performance metrics
                                         </p>
                                     </button>
@@ -232,7 +282,38 @@ export default function ClinicAdminDashboard() {
                             <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
                                 Patient Inquiries
                             </h2>
-                            <PatientInquiryTable clinicId={locationId} />
+                            <PatientInquiryTable clinicId={locationId} orgId={user?.orgId} specialtyKey={specialtyKey} />
+                        </div>
+                    )}
+
+                    {activeTab === 'calls' && (
+                        <div>
+                            <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
+                                Call Logs
+                            </h2>
+                            <CallLogsTab locationId={locationId} />
+                        </div>
+                    )}
+
+                    {activeTab === 'prescriptions' && (
+                        <div>
+                            <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
+                                Prescriptions
+                            </h2>
+                            <PrescriptionList
+                                locationId={locationId}
+                                orgId={user?.orgId}
+                                specialtyKey={specialtyKey}
+                            />
+                        </div>
+                    )}
+
+                    {activeTab === 'whatsapp' && (
+                        <div>
+                            <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
+                                WhatsApp Messages
+                            </h2>
+                            <WhatsAppLogsTab locationId={locationId} />
                         </div>
                     )}
 
@@ -241,7 +322,7 @@ export default function ClinicAdminDashboard() {
                             <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
                                 Analytics & Performance
                             </h2>
-                            <ClinicAnalytics clinicId={locationId} />
+                            <AnalyticsDashboard clinicId={locationId} />
                         </div>
                     )}
 
@@ -291,6 +372,8 @@ export default function ClinicAdminDashboard() {
                         </div>
                     )}
 
+                    {activeTab === 'billing' && <ClinicBilling orgId={user?.orgId} />}
+
                     {activeTab === 'script' && (
                         <div>
                             <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
@@ -305,7 +388,7 @@ export default function ClinicAdminDashboard() {
                                 }}
                             >
                                 <div className="mb-4 p-4 rounded-lg" style={{ background: `${theme.accentPrimary}10` }}>
-                                    <p className="text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                    <p className="text-sm" style={{ color: theme.textMuted }}>
                                         <strong>Note:</strong> This script controls how your voice agent interacts with patients. Only developers can edit this script. If you need changes, please contact your administrator.
                                     </p>
                                 </div>
