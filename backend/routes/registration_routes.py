@@ -221,10 +221,17 @@ async def register_clinic(request: Request, body: RegisterRequest):
             "expires_at": expires_at,
         }).execute()
 
-        email_svc = get_email_service()
-        send_result = email_svc.send_verification_email(body.email, otp_code)
-        if not send_result.get("success"):
-            logger.error(f"Failed to send verification email to {body.email}: {send_result}")
+        sendgrid_key = os.getenv("SENDGRID_API_KEY", "").strip()
+        if not sendgrid_key:
+            logger.warning("Email verification disabled — SENDGRID_API_KEY not set")
+        else:
+            try:
+                email_svc = get_email_service()
+                send_result = email_svc.send_verification_email(body.email, otp_code)
+                if not send_result.get("success"):
+                    logger.error(f"Failed to send verification email to {body.email}: {send_result}")
+            except Exception as e:
+                logger.error(f"SendGrid error during registration for {body.email}: {e}")
 
         logger.info(f"Registration complete for {body.clinicName} — user: {body.email}")
 
