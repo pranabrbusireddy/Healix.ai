@@ -8,7 +8,7 @@
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- ============================================
--- 1. ORGANIZATIONS (billing entity — a dental practice)
+-- 1. ORGANIZATIONS (billing entity — a clinic or practice)
 -- ============================================
 CREATE TABLE IF NOT EXISTS organizations (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

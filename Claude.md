@@ -1,162 +1,30 @@
-# Application Restructuring Prompt
+# Healix ClinicOS — Multi-Specialty Clinic AI Platform
 
-**CRITICAL: Application Architecture Change - From Multi-Tenant SaaS to Dual-Clinic System**
+## What This Is
+Healix is a multi-specialty clinic management SaaS platform for the Indian market.
+It provides an AI voice agent (Maya) that handles missed calls, collects patient data,
+and integrates with an admin dashboard for prescriptions, WhatsApp messaging, and analytics.
 
-I need to fundamentally restructure this voice agent and admin portal application. Here are the comprehensive changes required:
+## Architecture
+- **Frontend**: React (Vite), deployed to Vercel
+- **Backend**: FastAPI (Python), local + ngrok for development
+- **Database**: Supabase (PostgreSQL with org-scoped RLS via `auth_user_org_id()`)
+- **Voice**: Twilio Media Streams + Gemini Live API (native audio model)
+- **Email**: SendGrid | **WhatsApp**: Twilio | **PDF**: reportlab | **Charts**: Recharts | **Billing**: Stripe
 
-## Current State
-- Voice agent and chat system with backend admin portal
-- Built for scalability with large user base
-- Includes appointment scheduling functionality
-- Generic multi-tenant architecture
-- Landing page with demo functionality
+## Multi-Tenant Model
+- `organizations` → `clinic_locations` (1:many)
+- User roles: `platform_admin`, `org_owner`, `clinic_admin`, `staff`
+- 9 medical specialties: dental, dermatology, ophthalmology, orthopedics, pediatrics, gynecology, ENT, general practice, cardiology
+- All data tables enforce `org_id = auth_user_org_id() OR is_platform_admin()` via RLS (migration 006)
 
-## New Requirements
-
-### 1. CLIENT STRUCTURE (Two Separate Clinics)
-- **Clinic 1:** Reddington Dental
-- **Clinic 2:** Belle Mead Dental
-- Each clinic has its own separate voice agent with different scripts
-- Each clinic has its own separate chatbot with different scripts
-- Each clinic needs completely isolated data - no data sharing between clinics
-
-### 2. AUTHENTICATION & ACCESS CONTROL
-**Two distinct user roles with THREE separate logins total:**
-
-**A. Clinic Admin Access (2 separate logins):**
-- **Login 1:** Reddington Dental credentials (username/password for Reddington clinic)
-- **Login 2:** Belle Mead Dental credentials (username/password for Belle Mead clinic)
-- Each clinic can ONLY see their own data, insights, and voice agent performance
-- Each clinic can view and test their own voice agent and chatbot directly within their portal (no public demo needed)
-- Each clinic admin portal should have a dashboard showing:
-  - Call logs and patient information collected by their voice agent
-  - Chat logs and interactions
-  - Voice agent performance metrics
-  - List of collected patient data (name, email, phone, insurance, reason for visit)
-  - Testing interface for their voice agent and chatbot
-
-**B. Developer/Platform Admin Access (single login):**
-- **Login 3:** Developer credentials (separate from both clinics)
-- Full access to monitor both clinics
-- Dashboard with dropdown menu to switch between Reddington Dental and Belle Mead Dental views
-- Access to security monitoring and patient data oversight
-- Ability to manage and modify voice agent flows for both clinics
-- Platform health monitoring and debugging capabilities
-- No scheduling functionality - only monitoring and management
-
-### 3. LANDING PAGE CHANGES
-**REMOVE:**
-- ❌ All demo functionality from landing page
-- ❌ Public-facing voice agent/chatbot testing
-- ❌ Any trial or signup features
-
-**NEW LANDING PAGE:**
-- Simple, clean login page
-- Three separate login portals clearly labeled:
-  1. "Reddington Dental Login"
-  2. "Belle Mead Dental Login"
-  3. "Developer Admin Login"
-- No demo or testing capabilities on landing page
-- All agent/chatbot testing happens inside the authenticated clinic portals
-
-### 4. VOICE AGENT FUNCTIONALITY CHANGES
-
-**REMOVE:**
-- All appointment scheduling features
-- Multi-tenant scaling infrastructure
-- Any functionality related to booking or calendar management
-
-**KEEP & MODIFY:**
-- Voice agent for answering missed calls
-- Data collection capabilities
-- Admin portal insights (modified per below)
-
-**NEW VOICE AGENT BEHAVIOR:**
-- Integrates with Twilio phone numbers (one per clinic)
-- Activates after 5 rings when desk clerk doesn't answer
-- Collects the following patient information:
-  1. Patient name
-  2. Email address
-  3. Phone number (caller ID)
-  4. Insurance provider
-  5. Reason for visit
-- Stores collected data in the admin portal database
-- Sends email notification to the clinic immediately after call with all collected information
-- Email should include: timestamp, patient details, and call recording/transcript if available
-
-### 5. ADMIN PORTAL CHANGES
-
-**Clinic Admin View (separate for each clinic):**
-- Dashboard showing missed calls handled by voice agent
-- Table/list view of collected patient information with sortable columns
-- Email notification history
-- **In-portal testing interface:** Clinic can interact with and test their voice agent and chatbot here
-- Voice agent script viewer (read-only for clinic, editable for developer)
-- Call recordings and transcripts
-- Remove all scheduling/appointment features
-
-**Developer Admin View:**
-- Dropdown switcher to view either Reddington Dental or Belle Mead Dental data
-- Security monitoring dashboard
-- Database access logs
-- Voice agent flow editor for both clinics
-- Patient data encryption status
-- System health metrics
-- Ability to modify agent scripts and behaviors for each clinic independently
-- Testing interface for both clinics' agents
-
-### 6. TWILIO INTEGRATION
-- Each clinic gets their own Twilio phone number configuration
-- Voice agent connects to clinic's business number
-- 5-ring delay before voice agent activation
-- Call forwarding logic: Desk clerk → (5 rings) → Voice Agent
-
-### 7. EMAIL NOTIFICATION SYSTEM
-- Automated email sent to clinic after each voice agent interaction
-- Email template should include:
-  - Subject: "Missed Call - New Patient Information Collected"
-  - Patient name
-  - Phone number
-  - Email address
-  - Insurance provider
-  - Reason for visit
-  - Date/time of call
-  - Link to admin portal for full details
-
-### 8. DATA ARCHITECTURE
-- Separate database schemas or clear data isolation for Reddington Dental and Belle Mead Dental
-- Ensure no cross-clinic data leakage
-- Maintain HIPAA-compliant data storage
-- Developer access logs for all data access
-
-## What to Keep from Current System
-- Admin portal framework (modify as described above)
-- Voice agent core technology
-- Chat system (duplicate for both clinics with different scripts)
-- Data collection and storage infrastructure
-
-## What to Remove/Change
-- ❌ Remove: Scalability features for multiple clients
-- ❌ Remove: Appointment scheduling entirely
-- ❌ Remove: Multi-tenant onboarding flows
-- ❌ Remove: Landing page demo functionality
-- ❌ Remove: Public testing interfaces
-- ✏️ Change: Landing page → Simple three-portal login page
-- ✏️ Change: Single admin view → Two isolated clinic views + one developer oversight view
-- ✏️ Change: Generic voice agent → Two customized agents with different scripts
-- ✏️ Change: Demo testing → In-portal testing for authenticated users only
-
-## Summary of Login Structure
-1. **Reddington Dental Portal:** Separate login, sees only Reddington data, can test Reddington agent/chatbot
-2. **Belle Mead Dental Portal:** Separate login, sees only Belle Mead data, can test Belle Mead agent/chatbot
-3. **Developer Portal:** Separate login, sees both clinics via dropdown, full system access
-
-## Implementation Instructions
-Please analyze the current codebase and provide a step-by-step implementation plan for these changes, identifying which files need modification, which need to be created, and which can be deleted.
-
----
-
-## IMPLEMENTATION PROGRESS (as of 2026-02-25)
+## Security (as of 2026-03-23)
+- RLS policies are correctly org-scoped (not permissive)
+- Rate limiting via slowapi on registration, WhatsApp, PDF, verification endpoints
+- Org isolation checks on all location-based endpoints
+- `require_internal_api_key()` dependency available for M2M routes
+- `.env` files untracked from git (credentials must be rotated)
+## IMPLEMENTATION PROGRESS
 
 ### What Has Been Built
 
@@ -295,8 +163,8 @@ The full Twilio → WebSocket → Gemini Live API → Voice pipeline is built an
 
 ### Deployment
 
-**Frontend:** Deployed to Vercel at **https://healixdental.vercel.app**
-- Vercel project name: `healixdental`
+**Frontend:** Deployed to Vercel at **https://healixdental.vercel.app** (legacy name — rename to `healix` when ready)
+- Vercel project name: `healixdental` (to be renamed)
 - Env vars set via `vercel env add`: `VITE_GEMINI_API_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
 - `VITE_API_URL` defaults to `http://localhost:8000` — recording proxy only works when backend is running
 - Deploy command: `cd frontend && vercel --prod --yes`
@@ -384,7 +252,7 @@ Then update `PUBLIC_URL` in `backend/.env` and set the ngrok URL as the Twilio v
 ### What Still Needs to Be Done
 - [x] ~~WhatsApp Business integration~~ ✅ Complete
 - [x] ~~Smart Prescription PDF Generator~~ ✅ Complete
-- [ ] Purchase and configure Twilio number for Reddington Dental
+- [ ] Purchase and configure additional Twilio numbers for new clinics
 - [x] ~~Proper Supabase RLS policies for clinic data isolation~~ ✅ Already done in migration 006 + app-level org checks added
 - [ ] HIPAA-compliant data handling review
 - [ ] Production backend deployment (currently local + ngrok only)
