@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: healix-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: oregon
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PUBLIC_URL
+        value: https://healix-api.onrender.com
+      - key: EMAIL_VERIFICATION_ENABLED
+        value: "false"
+      - key: SENDGRID_FROM_EMAIL
+        value: noreply@healix.ai
+      - key: TWILIO_VALIDATE_SIGNATURES
+        value: "true"
+      # All secrets must be set manually in Render dashboard
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: SENDGRID_API_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: HEALIX_INTERNAL_API_KEY
+        sync: false
