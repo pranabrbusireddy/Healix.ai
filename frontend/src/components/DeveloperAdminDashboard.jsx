@@ -76,7 +76,7 @@ export default function DeveloperAdminDashboard() {
     };
 
     return (
-        <div className="min-h-screen" style={{ background: 'transparent' }}>
+        <div className="min-h-screen" style={{ background: theme.bgPrimary }}>
             <NavBar currentView="DEVELOPER_ADMIN" onNavigate={() => {}} />
 
             <div className="max-w-7xl mx-auto p-4 md:p-8">
@@ -101,7 +101,7 @@ export default function DeveloperAdminDashboard() {
                                     onChange={(e) => setSelectedLocation(e.target.value === 'all' ? null : e.target.value)}
                                     className="px-4 py-2 rounded-lg border font-medium"
                                     style={{
-                                        background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'white',
+                                        background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : '#fff',
                                         border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.1)'}`,
                                         color: theme.textPrimary
                                     }}
@@ -159,7 +159,7 @@ export default function DeveloperAdminDashboard() {
                             <div
                                 className="p-6 rounded-2xl"
                                 style={{
-                                    background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.9)',
+                                    background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.08)' : '#fff',
                                     border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                                 }}
                             >
@@ -192,7 +192,7 @@ export default function DeveloperAdminDashboard() {
                             <div
                                 className="p-6 rounded-2xl"
                                 style={{
-                                    background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.9)',
+                                    background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.08)' : '#fff',
                                     border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                                 }}
                             >
@@ -204,7 +204,7 @@ export default function DeveloperAdminDashboard() {
                                         onClick={() => setActiveTab('voice-scripts')}
                                         className="p-4 rounded-xl text-left transition-all duration-300 hover:shadow-lg flex flex-col"
                                         style={{
-                                            background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.02)',
+                                            background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.03)',
                                             border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                                         }}
                                     >
@@ -223,7 +223,7 @@ export default function DeveloperAdminDashboard() {
                                         onClick={() => setActiveTab('security')}
                                         className="p-4 rounded-xl text-left transition-all duration-300 hover:shadow-lg flex flex-col"
                                         style={{
-                                            background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.02)',
+                                            background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.03)',
                                             border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                                         }}
                                     >
@@ -242,7 +242,7 @@ export default function DeveloperAdminDashboard() {
                                         onClick={() => setActiveTab('system-health')}
                                         className="p-4 rounded-xl text-left transition-all duration-300 hover:shadow-lg flex flex-col"
                                         style={{
-                                            background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.02)',
+                                            background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.03)',
                                             border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                                         }}
                                     >
@@ -297,7 +297,7 @@ export default function DeveloperAdminDashboard() {
                                 <div
                                     className="p-8 rounded-2xl text-center"
                                     style={{
-                                        background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.9)',
+                                        background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.08)' : '#fff',
                                         border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                                     }}
                                 >
@@ -321,7 +321,7 @@ export default function DeveloperAdminDashboard() {
                                 <div
                                     className="p-8 rounded-2xl text-center"
                                     style={{
-                                        background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.9)',
+                                        background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.08)' : '#fff',
                                         border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                                     }}
                                 >
@@ -389,7 +389,7 @@ export default function DeveloperAdminDashboard() {
                             <div
                                 className="p-6 rounded-2xl"
                                 style={{
-                                    background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.9)',
+                                    background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.08)' : '#fff',
                                     border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                                 }}
                             >

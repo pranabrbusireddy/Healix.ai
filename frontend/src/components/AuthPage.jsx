@@ -1,18 +1,28 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import { Mail, Lock, User, Building2, Eye, EyeOff, ArrowLeft, MapPin, Hash } from 'lucide-react';
+import { checkVerificationStatus, resendOTP } from '../services/authService';
+import { supabase } from '../services/supabaseClient';
+import { Mail, Lock, User, Building2, Eye, EyeOff, ArrowLeft, MapPin, Hash, Stethoscope } from 'lucide-react';
+import ThemeToggle from './ui/ThemeToggle';
+import OTPVerification from './OTPVerification';
 
 export default function AuthPage() {
-    const { theme } = useTheme();
+    const { theme, themeName } = useTheme();
     const { login, signUp } = useAuth();
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
+    const isDark = themeName === 'dark';
 
-    const [isSignUp, setIsSignUp] = useState(false);
+    const [isSignUp, setIsSignUp] = useState(searchParams.get('mode') === 'signup');
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+
+    const [showOTP, setShowOTP] = useState(false);
+    const [verificationEmail, setVerificationEmail] = useState('');
+    const [verificationPassword, setVerificationPassword] = useState('');
 
     const [formData, setFormData] = useState({
         email: '',
@@ -23,6 +33,7 @@ export default function AuthPage() {
         city: '',
         state: '',
         numLocations: 1,
+        specialty: 'general_practice',
     });
 
     const handleChange = (e) => {
@@ -47,19 +58,41 @@ export default function AuthPage() {
                     city: formData.city,
                     state: formData.state,
                     numLocations: formData.numLocations,
+                    specialty: formData.specialty,
                 });
 
-                if (result.needsConfirmation) {
-                    setError('Please check your email to confirm your account.');
-                    setIsSignUp(false);
+                if (result.needsVerification) {
+                    setVerificationEmail(formData.email);
+                    setVerificationPassword(formData.password);
+                    setShowOTP(true);
                     setLoading(false);
-                } else {
-                    const session = await login(formData.email, formData.password);
-                    await new Promise(resolve => setTimeout(resolve, 100));
-                    navigateToDashboard(session);
+                    return;
                 }
+
+                navigateToDashboard(result.session);
             } else {
                 const session = await login(formData.email, formData.password);
+
+                // Check if email verification is required.
+                // Default to verified=true so that a backend error does not block login.
+                let isVerified = true;
+                try {
+                    isVerified = await checkVerificationStatus(formData.email);
+                } catch (_) {
+                    // If the verification endpoint fails, assume verified and proceed.
+                }
+
+                if (!isVerified) {
+                    await supabase.auth.signOut();
+                    localStorage.removeItem('healix_session');
+                    try { await resendOTP(formData.email); } catch (_) {}
+                    setVerificationEmail(formData.email);
+                    setVerificationPassword(formData.password);
+                    setShowOTP(true);
+                    setLoading(false);
+                    return;
+                }
+
                 await new Promise(resolve => setTimeout(resolve, 100));
                 navigateToDashboard(session);
             }
@@ -81,21 +114,48 @@ export default function AuthPage() {
     };
 
     const inputStyle = {
-        background: 'rgba(255, 255, 255, 0.05)',
-        border: '1px solid rgba(255, 255, 255, 0.1)',
-        color: '#FFFFFF'
+        background: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.03)',
+        border: `1px solid ${theme.border}`,
+        color: theme.textPrimary
     };
+
+    const iconColor = isDark ? '#a1a1aa' : '#71717a';
+    const accentColor = isDark ? '#E8E8E8' : theme.accentPrimary;
+    const inactiveColor = isDark ? '#a1a1aa' : '#71717a';
+
+    if (showOTP) {
+        return (
+            <OTPVerification
+                email={verificationEmail}
+                password={verificationPassword}
+                onVerified={(session) => {
+                    setShowOTP(false);
+                    navigateToDashboard(session);
+                }}
+                onBack={() => {
+                    setShowOTP(false);
+                    setLoading(false);
+                }}
+            />
+        );
+    }
 
     return (
         <div
             className="min-h-screen grid place-items-center p-4"
-            style={{ background: '#000000' }}
+            style={{ background: theme.bgPrimary }}
         >
+            {/* Theme Toggle - top right */}
+            <div className="fixed top-4 right-4 z-50">
+                <ThemeToggle />
+            </div>
+
             <div className="w-full max-w-md">
                 {/* Back to Home */}
                 <Link
                     to="/"
-                    className="inline-flex items-center gap-2 mb-6 text-gray-400 hover:text-white transition-colors"
+                    className="inline-flex items-center gap-2 mb-6 transition-colors"
+                    style={{ color: theme.textSecondary }}
                 >
                     <ArrowLeft size={18} />
                     <span>Back to Home</span>
@@ -103,11 +163,17 @@ export default function AuthPage() {
 
                 {/* Logo */}
                 <div className="text-center mb-8">
-                    <h1 className="text-5xl font-bold mb-2 text-white">
-                        Healix<span style={{ color: '#C0C0C0' }}>.ai</span>
-                    </h1>
-                    <p className="text-lg text-gray-400">
-                        AI Voice Assistant for Dental Clinics
+                    <img
+                        src="/healix-logo.png"
+                        alt="Healix"
+                        className="mx-auto"
+                        style={{ height: '7rem', width: '7rem', filter: isDark ? 'invert(1)' : 'none' }}
+                    />
+                    <p className="text-sm font-bold tracking-[0.3em] uppercase mt-2 mb-3" style={{ color: theme.textPrimary }}>
+                        Healix
+                    </p>
+                    <p className="text-base" style={{ color: theme.textSecondary }}>
+                        AI Voice Assistant for Clinics
                     </p>
                 </div>
 
@@ -115,9 +181,10 @@ export default function AuthPage() {
                 <div
                     className="w-full rounded-2xl shadow-xl p-8"
                     style={{
-                        background: 'rgba(20, 20, 20, 0.8)',
-                        border: '1px solid rgba(255, 255, 255, 0.1)',
-                        boxShadow: '0 0 40px rgba(192, 192, 192, 0.1)'
+                        background: isDark ? 'rgba(20, 20, 20, 0.85)' : 'rgba(255, 255, 255, 0.85)',
+                        border: `1px solid ${theme.border}`,
+                        boxShadow: theme.shadowLg,
+                        backdropFilter: 'blur(12px)',
                     }}
                 >
                     {/* Tab Switcher */}
@@ -126,8 +193,8 @@ export default function AuthPage() {
                             onClick={() => { setIsSignUp(false); setError(''); }}
                             className="flex-1 py-3 text-center font-medium transition-all duration-200"
                             style={{
-                                color: !isSignUp ? '#C0C0C0' : '#666666',
-                                borderBottom: `2px solid ${!isSignUp ? '#C0C0C0' : 'transparent'}`
+                                color: !isSignUp ? accentColor : inactiveColor,
+                                borderBottom: `2px solid ${!isSignUp ? accentColor : 'transparent'}`
                             }}
                         >
                             Sign In
@@ -136,8 +203,8 @@ export default function AuthPage() {
                             onClick={() => { setIsSignUp(true); setError(''); }}
                             className="flex-1 py-3 text-center font-medium transition-all duration-200"
                             style={{
-                                color: isSignUp ? '#C0C0C0' : '#666666',
-                                borderBottom: `2px solid ${isSignUp ? '#C0C0C0' : 'transparent'}`
+                                color: isSignUp ? accentColor : inactiveColor,
+                                borderBottom: `2px solid ${isSignUp ? accentColor : 'transparent'}`
                             }}
                         >
                             Sign Up
@@ -150,12 +217,13 @@ export default function AuthPage() {
                         {isSignUp && (
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-medium mb-2 text-white">
+                                    <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                                         First Name
                                     </label>
                                     <div className="relative">
                                         <User
-                                            className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500"
+                                            className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
+                                            style={{ color: iconColor }}
                                         />
                                         <input
                                             type="text"
@@ -170,7 +238,7 @@ export default function AuthPage() {
                                     </div>
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-medium mb-2 text-white">
+                                    <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                                         Last Name
                                     </label>
                                     <input
@@ -190,12 +258,13 @@ export default function AuthPage() {
                         {/* Clinic Name (signup only) */}
                         {isSignUp && (
                             <div>
-                                <label className="block text-sm font-medium mb-2 text-white">
+                                <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                                     Clinic Name
                                 </label>
                                 <div className="relative">
                                     <Building2
-                                        className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500"
+                                        className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
+                                        style={{ color: iconColor }}
                                     />
                                     <input
                                         type="text"
@@ -203,7 +272,7 @@ export default function AuthPage() {
                                         value={formData.clinicName}
                                         onChange={handleChange}
                                         required={isSignUp}
-                                        placeholder="Your Dental Clinic"
+                                        placeholder="Your Clinic Name"
                                         className="w-full pl-10 pr-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all"
                                         style={inputStyle}
                                     />
@@ -215,12 +284,13 @@ export default function AuthPage() {
                         {isSignUp && (
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-medium mb-2 text-white">
+                                    <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                                         City
                                     </label>
                                     <div className="relative">
                                         <MapPin
-                                            className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500"
+                                            className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
+                                            style={{ color: iconColor }}
                                         />
                                         <input
                                             type="text"
@@ -234,7 +304,7 @@ export default function AuthPage() {
                                     </div>
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-medium mb-2 text-white">
+                                    <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                                         State
                                     </label>
                                     <input
@@ -250,15 +320,47 @@ export default function AuthPage() {
                             </div>
                         )}
 
-                        {/* Number of Locations (signup only) */}
+                        {/* Specialty + Number of Locations (signup only) */}
                         {isSignUp && (
                             <div>
-                                <label className="block text-sm font-medium mb-2 text-white">
+                                <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
+                                    Specialty
+                                </label>
+                                <div className="relative">
+                                    <Stethoscope
+                                        className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
+                                        style={{ color: iconColor }}
+                                    />
+                                    <select
+                                        name="specialty"
+                                        value={formData.specialty}
+                                        onChange={handleChange}
+                                        className="w-full pl-10 pr-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all appearance-none"
+                                        style={inputStyle}
+                                    >
+                                        <option value="general_practice">General Practice</option>
+                                        <option value="dental">Dental</option>
+                                        <option value="dermatology">Dermatology</option>
+                                        <option value="ophthalmology">Ophthalmology</option>
+                                        <option value="orthopedics">Orthopedics</option>
+                                        <option value="pediatrics">Pediatrics</option>
+                                        <option value="gynecology">Gynecology & Obstetrics</option>
+                                        <option value="ent">ENT (Otolaryngology)</option>
+                                        <option value="cardiology">Cardiology</option>
+                                    </select>
+                                </div>
+                            </div>
+                        )}
+
+                        {isSignUp && (
+                            <div>
+                                <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                                     Number of Locations
                                 </label>
                                 <div className="relative">
                                     <Hash
-                                        className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500"
+                                        className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
+                                        style={{ color: iconColor }}
                                     />
                                     <select
                                         name="numLocations"
@@ -279,12 +381,13 @@ export default function AuthPage() {
 
                         {/* Email */}
                         <div>
-                            <label className="block text-sm font-medium mb-2 text-white">
+                            <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                                 Business Email
                             </label>
                             <div className="relative">
                                 <Mail
-                                    className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500"
+                                    className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
+                                    style={{ color: iconColor }}
                                 />
                                 <input
                                     type="email"
@@ -301,12 +404,13 @@ export default function AuthPage() {
 
                         {/* Password */}
                         <div>
-                            <label className="block text-sm font-medium mb-2 text-white">
+                            <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                                 Password
                             </label>
                             <div className="relative">
                                 <Lock
-                                    className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500"
+                                    className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
+                                    style={{ color: iconColor }}
                                 />
                                 <input
                                     type={showPassword ? 'text' : 'password'}
@@ -322,7 +426,8 @@ export default function AuthPage() {
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-500"
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1"
+                                    style={{ color: iconColor }}
                                 >
                                     {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                                 </button>
@@ -353,9 +458,13 @@ export default function AuthPage() {
                             disabled={loading}
                             className="w-full py-3 rounded-lg font-medium transition-all duration-300 hover:shadow-lg disabled:opacity-50"
                             style={{
-                                background: 'linear-gradient(135deg, #E8E8E8 0%, #C0C0C0 100%)',
-                                color: '#000000',
-                                boxShadow: '0 0 20px rgba(192, 192, 192, 0.3)'
+                                background: isDark
+                                    ? 'linear-gradient(135deg, #E8E8E8 0%, #C0C0C0 100%)'
+                                    : `linear-gradient(135deg, ${theme.accentPrimary}, ${theme.accentSecondary})`,
+                                color: isDark ? '#000000' : '#FFFFFF',
+                                boxShadow: isDark
+                                    ? '0 0 20px rgba(192, 192, 192, 0.3)'
+                                    : '0 4px 14px rgba(8, 145, 178, 0.3)'
                             }}
                         >
                             {loading ? (
@@ -373,7 +482,7 @@ export default function AuthPage() {
                     </form>
 
                     {/* Footer Text */}
-                    <p className="mt-6 text-center text-sm text-gray-500">
+                    <p className="mt-6 text-center text-sm" style={{ color: theme.textSecondary }}>
                         {isSignUp
                             ? 'Already have an account? Click Sign In above.'
                             : 'New to Healix.ai? Click Sign Up to get started.'}
@@ -381,7 +490,7 @@ export default function AuthPage() {
                 </div>
 
                 {/* Copyright */}
-                <p className="mt-8 text-center text-sm text-gray-600">
+                <p className="mt-8 text-center text-sm" style={{ color: theme.textSecondary }}>
                     &copy; {new Date().getFullYear()} Healix.ai
                 </p>
             </div>

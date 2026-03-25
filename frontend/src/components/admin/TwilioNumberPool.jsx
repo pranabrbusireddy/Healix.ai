@@ -81,7 +81,7 @@ export default function TwilioNumberPool() {
                     <div key={label} className="p-4 rounded-xl" style={card}>
                         <div className="flex items-center gap-2 mb-2">
                             <Icon size={18} style={{ color }} />
-                            <p className="text-sm font-medium" style={{ color: theme.textPrimaryMuted }}>{label}</p>
+                            <p className="text-sm font-medium" style={{ color: theme.textMuted }}>{label}</p>
                         </div>
                         <p className="text-2xl font-bold" style={{ color }}>{value}</p>
                     </div>
@@ -119,13 +119,13 @@ export default function TwilioNumberPool() {
                     {searchResults && (
                         <div className="space-y-1 max-h-48 overflow-y-auto">
                             {searchResults.length === 0 ? (
-                                <p className="text-sm py-2" style={{ color: theme.textPrimaryMuted }}>No numbers found.</p>
+                                <p className="text-sm py-2" style={{ color: theme.textMuted }}>No numbers found.</p>
                             ) : searchResults.map((num, i) => (
                                 <div key={i} className="flex justify-between items-center py-1.5 px-2 rounded text-sm" style={{
                                     background: theme.name === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
                                 }}>
                                     <span className="font-mono" style={{ color: theme.textPrimary }}>{num.phoneNumber}</span>
-                                    <span className="text-xs" style={{ color: theme.textPrimaryMuted }}>{num.region}</span>
+                                    <span className="text-xs" style={{ color: theme.textMuted }}>{num.region}</span>
                                 </div>
                             ))}
                         </div>
@@ -158,7 +158,7 @@ export default function TwilioNumberPool() {
                             Purchase
                         </button>
                     </div>
-                    <p className="text-xs" style={{ color: theme.textPrimaryMuted }}>
+                    <p className="text-xs" style={{ color: theme.textMuted }}>
                         Numbers will be purchased from Twilio and added to the available pool for assignment.
                     </p>
                 </div>
@@ -171,10 +171,10 @@ export default function TwilioNumberPool() {
                 </div>
                 {loading ? (
                     <div className="p-8 text-center">
-                        <Loader size={24} className="animate-spin mx-auto" style={{ color: theme.textPrimaryMuted }} />
+                        <Loader size={24} className="animate-spin mx-auto" style={{ color: theme.textMuted }} />
                     </div>
                 ) : (pool.numbers || []).length === 0 ? (
-                    <div className="p-8 text-center" style={{ color: theme.textPrimaryMuted }}>
+                    <div className="p-8 text-center" style={{ color: theme.textMuted }}>
                         No numbers in pool. Purchase some to get started.
                     </div>
                 ) : (
@@ -183,7 +183,7 @@ export default function TwilioNumberPool() {
                             <thead>
                                 <tr style={{ background: theme.name === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }}>
                                     {['Phone Number', 'Country', 'Region', 'Status', 'Assigned To', 'Date'].map((h) => (
-                                        <th key={h} className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>{h}</th>
+                                        <th key={h} className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>{h}</th>
                                     ))}
                                 </tr>
                             </thead>
@@ -191,8 +191,8 @@ export default function TwilioNumberPool() {
                                 {(pool.numbers || []).map((num) => (
                                     <tr key={num.id} className="border-t" style={{ borderColor: theme.name === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' }}>
                                         <td className="px-4 py-3 font-mono text-sm" style={{ color: theme.textPrimary }}>{num.phone_number}</td>
-                                        <td className="px-4 py-3 text-sm" style={{ color: theme.textPrimaryMuted }}>{num.country_code}</td>
-                                        <td className="px-4 py-3 text-sm" style={{ color: theme.textPrimaryMuted }}>{num.region || '—'}</td>
+                                        <td className="px-4 py-3 text-sm" style={{ color: theme.textMuted }}>{num.country_code}</td>
+                                        <td className="px-4 py-3 text-sm" style={{ color: theme.textMuted }}>{num.region || '—'}</td>
                                         <td className="px-4 py-3">
                                             <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{
                                                 background: num.status === 'available' ? '#dcfce7' : '#e0f2fe',
@@ -201,10 +201,10 @@ export default function TwilioNumberPool() {
                                                 {num.status}
                                             </span>
                                         </td>
-                                        <td className="px-4 py-3 text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                        <td className="px-4 py-3 text-sm" style={{ color: theme.textMuted }}>
                                             {num.assigned_to_location ? num.assigned_to_location.substring(0, 8) + '...' : '—'}
                                         </td>
-                                        <td className="px-4 py-3 text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                        <td className="px-4 py-3 text-sm" style={{ color: theme.textMuted }}>
                                             {num.created_at ? new Date(num.created_at).toLocaleDateString() : '—'}
                                         </td>
                                     </tr>

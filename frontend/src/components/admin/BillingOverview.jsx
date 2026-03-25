@@ -61,7 +61,7 @@ export default function BillingOverview() {
 
     if (loading) {
         return (
-            <div className="p-8 text-center" style={{ color: theme.textPrimaryMuted }}>
+            <div className="p-8 text-center" style={{ color: theme.textMuted }}>
                 <Loader size={24} className="animate-spin mx-auto mb-2" />
                 Loading billing data...
             </div>
@@ -70,7 +70,7 @@ export default function BillingOverview() {
 
     if (!data) {
         return (
-            <div className="p-8 text-center" style={{ color: theme.textPrimaryMuted }}>
+            <div className="p-8 text-center" style={{ color: theme.textMuted }}>
                 Failed to load billing data.
             </div>
         );
@@ -83,16 +83,16 @@ export default function BillingOverview() {
             {/* Summary Cards */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div className="p-4 rounded-xl" style={card}>
-                    <p className="text-sm font-medium mb-1" style={{ color: theme.textPrimaryMuted }}>Total Organizations</p>
+                    <p className="text-sm font-medium mb-1" style={{ color: theme.textMuted }}>Total Organizations</p>
                     <p className="text-2xl font-bold" style={{ color: theme.textPrimary }}>{data.totalOrgs}</p>
                 </div>
                 <div className="p-4 rounded-xl" style={card}>
-                    <p className="text-sm font-medium mb-1" style={{ color: theme.textPrimaryMuted }}>Active Subscriptions</p>
+                    <p className="text-sm font-medium mb-1" style={{ color: theme.textMuted }}>Active Subscriptions</p>
                     <p className="text-2xl font-bold" style={{ color: '#16a34a' }}>{data.activeSubscriptions}</p>
                 </div>
                 {['starter', 'professional', 'enterprise'].map((plan) => (
                     <div key={plan} className="p-4 rounded-xl" style={card}>
-                        <p className="text-sm font-medium mb-1 capitalize" style={{ color: theme.textPrimaryMuted }}>{plan}</p>
+                        <p className="text-sm font-medium mb-1 capitalize" style={{ color: theme.textMuted }}>{plan}</p>
                         <p className="text-2xl font-bold" style={{ color: PLAN_COLORS[plan]?.color || theme.textPrimary }}>
                             {planDist[plan] || 0}
                         </p>
@@ -119,7 +119,7 @@ export default function BillingOverview() {
                             return (
                                 <div key={plan} className="flex items-center gap-1 text-xs">
                                     <span className="w-2 h-2 rounded-full" style={{ background: colors.color }} />
-                                    <span className="capitalize" style={{ color: theme.textPrimaryMuted }}>{plan}: {count}</span>
+                                    <span className="capitalize" style={{ color: theme.textMuted }}>{plan}: {count}</span>
                                 </div>
                             );
                         })}
@@ -137,7 +137,7 @@ export default function BillingOverview() {
                         <thead>
                             <tr style={{ background: theme.name === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }}>
                                 {['Clinic', 'Plan', 'Billing Status', 'Stripe ID', 'Actions'].map((h) => (
-                                    <th key={h} className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>{h}</th>
+                                    <th key={h} className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>{h}</th>
                                 ))}
                             </tr>
                         </thead>
@@ -163,7 +163,7 @@ export default function BillingOverview() {
                                                 {statusCfg.label}
                                             </span>
                                         </td>
-                                        <td className="px-4 py-3 text-xs font-mono" style={{ color: theme.textPrimaryMuted }}>
+                                        <td className="px-4 py-3 text-xs font-mono" style={{ color: theme.textMuted }}>
                                             {org.stripe_customer_id ? org.stripe_customer_id.substring(0, 16) + '...' : '—'}
                                         </td>
                                         <td className="px-4 py-3">

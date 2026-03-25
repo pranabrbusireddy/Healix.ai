@@ -131,7 +131,7 @@ export default function ClinicManagement() {
             <div className="flex flex-wrap gap-4 items-center justify-between">
                 <form onSubmit={handleSearch} className="flex gap-2">
                     <div className="relative">
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: theme.textPrimaryMuted }} />
+                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: theme.textMuted }} />
                         <input
                             type="text"
                             placeholder="Search clinics..."
@@ -161,14 +161,14 @@ export default function ClinicManagement() {
 
             {/* Clinics List */}
             {loading ? (
-                <div className="p-8 text-center" style={{ color: theme.textPrimaryMuted }}>
+                <div className="p-8 text-center" style={{ color: theme.textMuted }}>
                     <Loader size={24} className="animate-spin mx-auto mb-2" />
                     Loading clinics...
                 </div>
             ) : clinics.length === 0 ? (
                 <div className="p-8 rounded-2xl text-center" style={card}>
-                    <Building2 size={48} className="mx-auto mb-4" style={{ color: theme.textPrimaryMuted }} />
-                    <p style={{ color: theme.textPrimaryMuted }}>No clinics found.</p>
+                    <Building2 size={48} className="mx-auto mb-4" style={{ color: theme.textMuted }} />
+                    <p style={{ color: theme.textMuted }}>No clinics found.</p>
                 </div>
             ) : (
                 <div className="space-y-3">
@@ -188,7 +188,7 @@ export default function ClinicManagement() {
                                                 {clinic.name}
                                             </h3>
                                         </div>
-                                        <div className="flex items-center gap-3 text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                        <div className="flex items-center gap-3 text-sm" style={{ color: theme.textMuted }}>
                                             <span className="flex items-center gap-1">
                                                 <Mail size={12} /> {clinic.business_email}
                                             </span>
@@ -201,7 +201,7 @@ export default function ClinicManagement() {
                                     </div>
 
                                     {/* Stats */}
-                                    <div className="flex gap-4 text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                    <div className="flex gap-4 text-sm" style={{ color: theme.textMuted }}>
                                         <span className="flex items-center gap-1">
                                             <Users size={14} /> {clinic.locationCount || 0} loc
                                         </span>
@@ -295,12 +295,12 @@ export default function ClinicManagement() {
                                                                     </span>
                                                                 </div>
                                                                 {loc.twilio_number && (
-                                                                    <div className="flex items-center gap-1 mt-1 text-xs" style={{ color: theme.textPrimaryMuted }}>
+                                                                    <div className="flex items-center gap-1 mt-1 text-xs" style={{ color: theme.textMuted }}>
                                                                         <Phone size={10} /> {loc.twilio_number}
                                                                     </div>
                                                                 )}
                                                                 {loc.agent_key && (
-                                                                    <div className="mt-1 text-xs font-mono" style={{ color: theme.textPrimaryMuted }}>
+                                                                    <div className="mt-1 text-xs font-mono" style={{ color: theme.textMuted }}>
                                                                         Key: {loc.agent_key.substring(0, 8)}...
                                                                     </div>
                                                                 )}
@@ -317,13 +317,13 @@ export default function ClinicManagement() {
                                                 </h4>
                                                 <div className="grid grid-cols-2 gap-2 mb-4">
                                                     <div className="p-3 rounded-lg" style={{ background: `${theme.accentPrimary}10` }}>
-                                                        <p className="text-xs" style={{ color: theme.textPrimaryMuted }}>Inquiries</p>
+                                                        <p className="text-xs" style={{ color: theme.textMuted }}>Inquiries</p>
                                                         <p className="text-lg font-bold" style={{ color: theme.textPrimary }}>
                                                             {expandedDetail.stats?.totalInquiries || 0}
                                                         </p>
                                                     </div>
                                                     <div className="p-3 rounded-lg" style={{ background: `${theme.accentPrimary}10` }}>
-                                                        <p className="text-xs" style={{ color: theme.textPrimaryMuted }}>Calls</p>
+                                                        <p className="text-xs" style={{ color: theme.textMuted }}>Calls</p>
                                                         <p className="text-lg font-bold" style={{ color: theme.textPrimary }}>
                                                             {expandedDetail.stats?.totalCalls || 0}
                                                         </p>
@@ -338,7 +338,7 @@ export default function ClinicManagement() {
                                                         <span style={{ color: theme.textPrimary }}>{u.email}</span>
                                                         <span className="text-xs font-medium px-2 py-0.5 rounded" style={{
                                                             background: theme.name === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
-                                                            color: theme.textPrimaryMuted,
+                                                            color: theme.textMuted,
                                                         }}>{u.role}</span>
                                                     </div>
                                                 ))}
@@ -351,7 +351,7 @@ export default function ClinicManagement() {
                                                         </h4>
                                                         <div className="space-y-1">
                                                             {(expandedDetail.onboardingEvents || []).slice(0, 5).map((ev) => (
-                                                                <div key={ev.id} className="flex items-center gap-2 text-xs" style={{ color: theme.textPrimaryMuted }}>
+                                                                <div key={ev.id} className="flex items-center gap-2 text-xs" style={{ color: theme.textMuted }}>
                                                                     <Clock size={10} />
                                                                     <span>{new Date(ev.created_at).toLocaleString()}</span>
                                                                     <span className="font-medium" style={{ color: theme.textPrimary }}>{ev.event_type}</span>

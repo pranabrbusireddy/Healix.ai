@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { checkVerificationStatus, resendOTP } from '../services/authService';
+import { supabase } from '../services/supabaseClient';
 import { Mail, Lock, User, Building2, Eye, EyeOff } from 'lucide-react';
+import ThemeToggle from './ui/ThemeToggle';
+import OTPVerification from './OTPVerification';
 
 export default function LandingPage() {
     const { theme } = useTheme();
@@ -14,6 +18,10 @@ export default function LandingPage() {
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+
+    const [showOTP, setShowOTP] = useState(false);
+    const [verificationEmail, setVerificationEmail] = useState('');
+    const [verificationPassword, setVerificationPassword] = useState('');
 
     const [formData, setFormData] = useState({
         email: '',
@@ -35,7 +43,6 @@ export default function LandingPage() {
 
         try {
             if (isSignUp) {
-                // Sign up
                 const result = await signUp({
                     email: formData.email,
                     password: formData.password,
@@ -44,25 +51,40 @@ export default function LandingPage() {
                     clinicName: formData.clinicName
                 });
 
-                if (result.needsConfirmation) {
-                    setError('Please check your email to confirm your account.');
-                    setIsSignUp(false);
+                if (result.needsVerification) {
+                    setVerificationEmail(formData.email);
+                    setVerificationPassword(formData.password);
+                    setShowOTP(true);
                     setLoading(false);
-                } else {
-                    // Auto login after signup
-                    const session = await login(formData.email, formData.password);
-                    // Small delay to ensure state updates propagate
-                    await new Promise(resolve => setTimeout(resolve, 100));
-                    navigateToDashboard(session);
+                    return;
                 }
+
+                navigateToDashboard(result.session);
             } else {
                 // Login
-                console.log('Starting login...');
                 const session = await login(formData.email, formData.password);
-                console.log('Login successful, session:', session);
-                // Small delay to ensure state updates propagate before navigation
+
+                // Check if email verification is required.
+                // Default to verified=true so that a backend error does not block login.
+                let isVerified = true;
+                try {
+                    isVerified = await checkVerificationStatus(formData.email);
+                } catch (_) {
+                    // If the verification endpoint fails, assume verified and proceed.
+                }
+
+                if (!isVerified) {
+                    await supabase.auth.signOut();
+                    localStorage.removeItem('healix_session');
+                    try { await resendOTP(formData.email); } catch (_) {}
+                    setVerificationEmail(formData.email);
+                    setVerificationPassword(formData.password);
+                    setShowOTP(true);
+                    setLoading(false);
+                    return;
+                }
+
                 await new Promise(resolve => setTimeout(resolve, 100));
-                console.log('Navigating to dashboard...');
                 navigateToDashboard(session);
             }
         } catch (err) {
@@ -75,7 +97,7 @@ export default function LandingPage() {
     const navigateToDashboard = (session) => {
         // Master admin goes to developer dashboard, clinic admin to clinic dashboard
         const role = session?.role || 'clinic_admin';
-        console.log('Navigating with role:', role);
+        // Route based on role
 
         // Use replace to prevent back button issues
         if (role === 'platform_admin' || role === 'master_admin' || role === 'developer_admin') {
@@ -87,22 +109,47 @@ export default function LandingPage() {
         // Note: setLoading(false) is not called here since component will unmount
     };
 
+    if (showOTP) {
+        return (
+            <OTPVerification
+                email={verificationEmail}
+                password={verificationPassword}
+                onVerified={(session) => {
+                    setShowOTP(false);
+                    navigateToDashboard(session);
+                }}
+                onBack={() => {
+                    setShowOTP(false);
+                    setLoading(false);
+                }}
+            />
+        );
+    }
+
     return (
         <div
             className="min-h-screen grid place-items-center p-4"
             style={{ background: theme.bgPrimary }}
         >
+            {/* Theme Toggle - top right */}
+            <div className="fixed top-4 right-4 z-50">
+                <ThemeToggle />
+            </div>
+
             <div className="w-full max-w-md">
                 {/* Logo */}
                 <div className="text-center mb-8">
-                    <h1
-                        className="text-5xl font-bold mb-2"
-                        style={{ color: theme.textPrimaryPrimary }}
-                    >
-                        Healix<span style={{ color: theme.accentPrimary }}>.ai</span>
-                    </h1>
-                    <p className="text-lg" style={{ color: theme.textPrimarySecondary }}>
-                        AI Voice Assistant for Dental Clinics
+                    <img
+                        src="/healix-logo.png"
+                        alt="Healix"
+                        className="mx-auto"
+                        style={{ height: '7rem', width: '7rem', filter: theme.name === 'dark' ? 'invert(1)' : 'none' }}
+                    />
+                    <p className="text-sm font-bold tracking-[0.3em] uppercase mt-2 mb-3" style={{ color: theme.textPrimary }}>
+                        Healix
+                    </p>
+                    <p className="text-base" style={{ color: theme.textSecondary }}>
+                        AI Voice Assistant for Clinics
                     </p>
                 </div>
 
@@ -147,13 +194,13 @@ export default function LandingPage() {
                     {isSignUp && (
                         <div className="grid grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimaryPrimary }}>
+                                <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                                     First Name
                                 </label>
                                 <div className="relative">
                                     <User
                                         className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
-                                        style={{ color: theme.textPrimaryMuted }}
+                                        style={{ color: theme.textMuted }}
                                     />
                                     <input
                                         type="text"
@@ -166,13 +213,13 @@ export default function LandingPage() {
                                         style={{
                                             background: theme.bgInput,
                                             border: `1px solid ${theme.border}`,
-                                            color: theme.textPrimaryPrimary
+                                            color: theme.textPrimary
                                         }}
                                     />
                                 </div>
                             </div>
                             <div>
-                                <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimaryPrimary }}>
+                                <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                                     Last Name
                                 </label>
                                 <input
@@ -196,13 +243,13 @@ export default function LandingPage() {
                     {/* Clinic Name (signup only) */}
                     {isSignUp && (
                         <div>
-                            <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimaryPrimary }}>
+                            <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                                 Clinic Name
                             </label>
                             <div className="relative">
                                 <Building2
                                     className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
-                                    style={{ color: theme.textPrimaryMuted }}
+                                    style={{ color: theme.textMuted }}
                                 />
                                 <input
                                     type="text"
@@ -210,7 +257,7 @@ export default function LandingPage() {
                                     value={formData.clinicName}
                                     onChange={handleChange}
                                     required={isSignUp}
-                                    placeholder="Your Dental Clinic"
+                                    placeholder="Your Clinic Name"
                                     className="w-full pl-10 pr-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all"
                                     style={{
                                         background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.02)',
@@ -224,13 +271,13 @@ export default function LandingPage() {
 
                     {/* Email */}
                     <div>
-                        <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimaryPrimary }}>
+                        <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                             Email
                         </label>
                         <div className="relative">
                             <Mail
                                 className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
-                                style={{ color: theme.textPrimaryMuted }}
+                                style={{ color: theme.textMuted }}
                             />
                             <input
                                 type="email"
@@ -251,13 +298,13 @@ export default function LandingPage() {
 
                     {/* Password */}
                     <div>
-                        <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimaryPrimary }}>
+                        <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
                             Password
                         </label>
                         <div className="relative">
                             <Lock
                                 className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
-                                style={{ color: theme.textPrimaryMuted }}
+                                style={{ color: theme.textMuted }}
                             />
                             <input
                                 type={showPassword ? 'text' : 'password'}
@@ -278,7 +325,7 @@ export default function LandingPage() {
                                 type="button"
                                 onClick={() => setShowPassword(!showPassword)}
                                 className="absolute right-3 top-1/2 -translate-y-1/2 p-1"
-                                style={{ color: theme.textPrimaryMuted }}
+                                style={{ color: theme.textMuted }}
                             >
                                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                             </button>
@@ -310,7 +357,7 @@ export default function LandingPage() {
                         className="w-full py-3 rounded-lg font-medium transition-all duration-300 hover:shadow-lg disabled:opacity-50"
                         style={{
                             background: theme.accentPrimary,
-                            color: theme.textPrimaryInverse
+                            color: theme.textInverse
                         }}
                     >
                         {loading ? (
@@ -328,7 +375,7 @@ export default function LandingPage() {
                 </form>
 
                 {/* Footer Text */}
-                <p className="mt-6 text-center text-sm" style={{ color: theme.textPrimaryMuted }}>
+                <p className="mt-6 text-center text-sm" style={{ color: theme.textMuted }}>
                     {isSignUp
                         ? 'Already have an account? Click Sign In above.'
                         : 'New to Healix.ai? Click Sign Up to get started.'}
@@ -336,7 +383,7 @@ export default function LandingPage() {
                 </div>
 
                 {/* Copyright */}
-                <p className="mt-8 text-center text-sm" style={{ color: theme.textPrimaryMuted }}>
+                <p className="mt-8 text-center text-sm" style={{ color: theme.textMuted }}>
                     © {new Date().getFullYear()} Healix.ai
                 </p>
             </div>

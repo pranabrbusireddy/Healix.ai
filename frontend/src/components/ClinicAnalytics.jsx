@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTheme } from '../context/ThemeContext';
-import { getInquiryStats, getRecentInquiries } from '../services/inquiryService';
-import { TrendingUp, Users, Phone, Mail, Clock, CheckCircle } from 'lucide-react';
+import { getInquiryStats, getRecentInquiries, getCallLogsByLocation } from '../services/inquiryService';
+import { TrendingUp, Users, Phone, Mail, Clock, CheckCircle, Star } from 'lucide-react';
 
 /**
  * Clinic Analytics Component
@@ -12,6 +12,7 @@ export default function ClinicAnalytics({ clinicId }) {
 
     const [stats, setStats] = useState(null);
     const [recentInquiries, setRecentInquiries] = useState([]);
+    const [qualityMetrics, setQualityMetrics] = useState(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -21,13 +22,24 @@ export default function ClinicAnalytics({ clinicId }) {
     const loadAnalytics = async () => {
         setLoading(true);
         try {
-            const [statsData, recentData] = await Promise.all([
+            const [statsData, recentData, callLogs] = await Promise.all([
                 getInquiryStats(clinicId),
-                getRecentInquiries(clinicId, 7)
+                getRecentInquiries(clinicId, 7),
+                getCallLogsByLocation(clinicId).catch(() => []),
             ]);
 
             setStats(statsData);
             setRecentInquiries(recentData);
+
+            // Compute quality metrics from call logs
+            const scored = callLogs.filter(c => c.qualityScore);
+            if (scored.length > 0) {
+                const avgCompleteness = Math.round(scored.reduce((s, c) => s + c.qualityScore.data_completeness, 0) / scored.length);
+                const avgProfessionalism = Math.round(scored.reduce((s, c) => s + c.qualityScore.professionalism, 0) / scored.length);
+                const sentiments = { positive: 0, neutral: 0, negative: 0 };
+                scored.forEach(c => { sentiments[c.qualityScore.sentiment] = (sentiments[c.qualityScore.sentiment] || 0) + 1; });
+                setQualityMetrics({ avgCompleteness, avgProfessionalism, sentiments, totalScored: scored.length });
+            }
         } catch (error) {
             console.error('Error loading analytics:', error);
         } finally {
@@ -37,7 +49,7 @@ export default function ClinicAnalytics({ clinicId }) {
 
     if (loading) {
         return (
-            <div className="text-center py-8" style={{ color: theme.textPrimaryMuted }}>
+            <div className="text-center py-8" style={{ color: theme.textMuted }}>
                 Loading analytics...
             </div>
         );
@@ -53,14 +65,14 @@ export default function ClinicAnalytics({ clinicId }) {
         >
             <div className="flex items-start justify-between">
                 <div className="flex-1">
-                    <p className="text-sm font-medium mb-2" style={{ color: theme.textPrimaryMuted }}>
+                    <p className="text-sm font-medium mb-2" style={{ color: theme.textMuted }}>
                         {label}
                     </p>
                     <p className="text-3xl font-bold mb-1" style={{ color: theme.textPrimary }}>
                         {value}
                     </p>
                     {sublabel && (
-                        <p className="text-xs" style={{ color: theme.textPrimaryMuted }}>
+                        <p className="text-xs" style={{ color: theme.textMuted }}>
                             {sublabel}
                         </p>
                     )}
@@ -109,8 +121,8 @@ export default function ClinicAnalytics({ clinicId }) {
                 />
             </div>
 
-            {/* Email Stats */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Email / Quality / Trend Stats */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div
                     className="p-6 rounded-2xl"
                     style={{
@@ -126,19 +138,19 @@ export default function ClinicAnalytics({ clinicId }) {
                     </div>
                     <div className="space-y-2">
                         <div className="flex justify-between">
-                            <span style={{ color: theme.textPrimaryMuted }}>Sent:</span>
+                            <span style={{ color: theme.textMuted }}>Sent:</span>
                             <span className="font-medium" style={{ color: '#16a34a' }}>
                                 {stats?.emailsSent || 0}
                             </span>
                         </div>
                         <div className="flex justify-between">
-                            <span style={{ color: theme.textPrimaryMuted }}>Failed:</span>
+                            <span style={{ color: theme.textMuted }}>Failed:</span>
                             <span className="font-medium" style={{ color: '#dc2626' }}>
                                 {stats?.emailsFailed || 0}
                             </span>
                         </div>
                         <div className="flex justify-between">
-                            <span style={{ color: theme.textPrimaryMuted }}>Success Rate:</span>
+                            <span style={{ color: theme.textMuted }}>Success Rate:</span>
                             <span className="font-medium" style={{ color: theme.textPrimary }}>
                                 {stats?.emailsSent > 0
                                     ? Math.round((stats.emailsSent / (stats.emailsSent + stats.emailsFailed)) * 100)
@@ -163,19 +175,19 @@ export default function ClinicAnalytics({ clinicId }) {
                     </div>
                     <div className="space-y-2">
                         <div className="flex justify-between">
-                            <span style={{ color: theme.textPrimaryMuted }}>New Inquiries:</span>
+                            <span style={{ color: theme.textMuted }}>New Inquiries:</span>
                             <span className="font-medium" style={{ color: theme.textPrimary }}>
                                 {recentInquiries.length}
                             </span>
                         </div>
                         <div className="flex justify-between">
-                            <span style={{ color: theme.textPrimaryMuted }}>Avg per day:</span>
+                            <span style={{ color: theme.textMuted }}>Avg per day:</span>
                             <span className="font-medium" style={{ color: theme.textPrimary }}>
                                 {(recentInquiries.length / 7).toFixed(1)}
                             </span>
                         </div>
                         <div className="flex justify-between">
-                            <span style={{ color: theme.textPrimaryMuted }}>Conversion:</span>
+                            <span style={{ color: theme.textMuted }}>Conversion:</span>
                             <span className="font-medium" style={{ color: theme.textPrimary }}>
                                 {recentInquiries.length > 0
                                     ? Math.round((recentInquiries.filter(i => i.status === 'scheduled').length / recentInquiries.length) * 100)
@@ -183,6 +195,51 @@ export default function ClinicAnalytics({ clinicId }) {
                             </span>
                         </div>
                     </div>
+                </div>
+
+                <div
+                    className="p-6 rounded-2xl"
+                    style={{
+                        background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.9)',
+                        border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
+                    }}
+                >
+                    <div className="flex items-center gap-2 mb-4">
+                        <Star size={16} style={{ color: theme.accentPrimary }} />
+                        <h3 className="font-semibold" style={{ color: theme.textPrimary }}>
+                            Call Quality
+                        </h3>
+                    </div>
+                    {qualityMetrics ? (
+                        <div className="space-y-2">
+                            <div className="flex justify-between">
+                                <span style={{ color: theme.textMuted }}>Data Completeness:</span>
+                                <span className="font-medium" style={{ color: qualityMetrics.avgCompleteness >= 70 ? '#16a34a' : qualityMetrics.avgCompleteness >= 40 ? '#ca8a04' : '#dc2626' }}>
+                                    {qualityMetrics.avgCompleteness}%
+                                </span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span style={{ color: theme.textMuted }}>Professionalism:</span>
+                                <span className="font-medium" style={{ color: qualityMetrics.avgProfessionalism >= 70 ? '#16a34a' : qualityMetrics.avgProfessionalism >= 40 ? '#ca8a04' : '#dc2626' }}>
+                                    {qualityMetrics.avgProfessionalism}%
+                                </span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span style={{ color: theme.textMuted }}>Sentiment:</span>
+                                <span className="font-medium" style={{ color: theme.textPrimary }}>
+                                    {qualityMetrics.sentiments.positive} pos / {qualityMetrics.sentiments.neutral} neu / {qualityMetrics.sentiments.negative} neg
+                                </span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span style={{ color: theme.textMuted }}>Calls Scored:</span>
+                                <span className="font-medium" style={{ color: theme.textPrimary }}>
+                                    {qualityMetrics.totalScored}
+                                </span>
+                            </div>
+                        </div>
+                    ) : (
+                        <p className="text-sm" style={{ color: theme.textMuted }}>No scored calls yet</p>
+                    )}
                 </div>
             </div>
 
@@ -198,7 +255,7 @@ export default function ClinicAnalytics({ clinicId }) {
                     Recent Inquiries
                 </h3>
                 {recentInquiries.length === 0 ? (
-                    <p style={{ color: theme.textPrimaryMuted }}>No recent inquiries</p>
+                    <p style={{ color: theme.textMuted }}>No recent inquiries</p>
                 ) : (
                     <div className="space-y-3">
                         {recentInquiries.slice(0, 5).map(inquiry => (
@@ -213,12 +270,12 @@ export default function ClinicAnalytics({ clinicId }) {
                                     <p className="font-medium" style={{ color: theme.textPrimary }}>
                                         {inquiry.firstName} {inquiry.lastName}
                                     </p>
-                                    <p className="text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                    <p className="text-sm" style={{ color: theme.textMuted }}>
                                         {inquiry.reasonForVisit}
                                     </p>
                                 </div>
                                 <div className="text-right">
-                                    <p className="text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                    <p className="text-sm" style={{ color: theme.textMuted }}>
                                         {inquiry.createdAt?.toDate?.().toLocaleDateString()}
                                     </p>
                                 </div>

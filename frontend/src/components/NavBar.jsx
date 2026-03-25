@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sun, Moon, Menu, X, LogOut, Building2, ChevronDown } from 'lucide-react';
+import { Menu, X, LogOut, Building2, ChevronDown } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import ThemeToggle from './ui/ThemeToggle';
 
 /**
  * Navigation Bar Component
  * Dynamic location dropdown populated from API
  */
 export default function NavBar() {
-    const { theme, themeName, toggleTheme } = useTheme();
+    const { theme, themeName } = useTheme();
     const {
         user, logout,
         selectedLocationId, setSelectedLocation,
@@ -41,25 +42,27 @@ export default function NavBar() {
         <nav
             className="border-b backdrop-blur-md sticky top-0 z-50 transition-all duration-300"
             style={{
-                backgroundColor: `${theme.bgPrimary}E6`,
+                backgroundColor: `${theme.bgPrimary}CC`,
                 borderColor: theme.border
             }}
         >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex justify-between h-16">
-                    {/* Logo & Portal Name */}
+                <div className="flex justify-between h-20">
+                    {/* Logo */}
                     <div className="flex items-center">
-                        <span
-                            className="text-2xl font-semibold tracking-tight"
-                            style={{ color: theme.textPrimary }}
-                        >
-                            Healix<span style={{ color: theme.accentPrimary }}>.ai</span>
-                        </span>
+                        <div className="flex flex-col items-center mr-3">
+                            <img
+                                src="/healix-logo.png"
+                                alt="Healix"
+                                className="h-14 w-14"
+                                style={{ filter: themeName === 'dark' ? 'invert(1)' : 'none' }}
+                            />
+                        </div>
 
                         {user && (
                             <div className="hidden md:flex items-center ml-6 gap-2">
-                                <Building2 className="w-4 h-4" style={{ color: theme.textPrimaryMuted }} />
-                                <span className="text-sm font-medium" style={{ color: theme.textPrimarySecondary }}>
+                                <Building2 className="w-4 h-4" style={{ color: theme.textMuted }} />
+                                <span className="text-sm font-medium" style={{ color: theme.textSecondary }}>
                                     {user.role === 'platform_admin'
                                         ? 'Platform Admin'
                                         : getLocationDisplayName(selectedLocationId)}
@@ -104,7 +107,7 @@ export default function NavBar() {
                                     <p className="text-sm font-medium" style={{ color: theme.textPrimary }}>
                                         {user.username}
                                     </p>
-                                    <p className="text-xs" style={{ color: theme.textPrimaryMuted }}>
+                                    <p className="text-xs" style={{ color: theme.textMuted }}>
                                         {getRoleDisplayName()}
                                     </p>
                                 </div>
@@ -112,21 +115,7 @@ export default function NavBar() {
                         )}
 
                         {/* Theme Toggle */}
-                        <button
-                            onClick={toggleTheme}
-                            className="p-2.5 rounded-xl transition-all duration-300 hover:scale-105 active:scale-95 flex-shrink-0"
-                            style={{
-                                backgroundColor: `${theme.textPrimary}08`,
-                                color: theme.textPrimarySecondary
-                            }}
-                            title={`Switch to ${themeName === 'dark' ? 'light' : 'dark'} mode`}
-                        >
-                            {themeName === 'dark' ? (
-                                <Sun className="w-5 h-5" />
-                            ) : (
-                                <Moon className="w-5 h-5" />
-                            )}
-                        </button>
+                        <ThemeToggle />
 
                         {/* Logout Button */}
                         {user && (
@@ -149,7 +138,7 @@ export default function NavBar() {
                             className="md:hidden p-2.5 rounded-xl transition-all duration-300 active:scale-95 flex-shrink-0"
                             style={{
                                 backgroundColor: `${theme.textPrimary}08`,
-                                color: theme.textPrimarySecondary
+                                color: theme.textSecondary
                             }}
                         >
                             {mobileMenuOpen ? (
@@ -176,7 +165,7 @@ export default function NavBar() {
                             <p className="text-sm font-medium" style={{ color: theme.textPrimary }}>
                                 {user.username}
                             </p>
-                            <p className="text-xs" style={{ color: theme.textPrimaryMuted }}>
+                            <p className="text-xs" style={{ color: theme.textMuted }}>
                                 {getRoleDisplayName()}
                             </p>
                         </div>
@@ -185,7 +174,7 @@ export default function NavBar() {
                     {/* Location Switcher (Mobile) */}
                     {user && locations.length > 1 && (
                         <div className="px-4 py-3">
-                            <p className="text-xs font-medium mb-2" style={{ color: theme.textPrimaryMuted }}>
+                            <p className="text-xs font-medium mb-2" style={{ color: theme.textMuted }}>
                                 VIEWING LOCATION
                             </p>
                             <select

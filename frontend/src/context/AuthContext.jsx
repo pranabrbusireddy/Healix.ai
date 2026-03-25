@@ -13,11 +13,27 @@ export const AuthProvider = ({ children }) => {
 
     const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
+    /**
+     * Helper: make an authenticated fetch request to the backend.
+     * Automatically injects the Supabase JWT in the Authorization header.
+     */
+    const authenticatedFetch = async (url, options = {}) => {
+        const { data: { session } } = await supabase.auth.getSession();
+        return fetch(url, {
+            ...options,
+            headers: {
+                ...options.headers,
+                'Authorization': session?.access_token ? `Bearer ${session.access_token}` : '',
+                'Content-Type': 'application/json',
+            },
+        });
+    };
+
     // Fetch locations for the user's org
     const fetchLocations = async (orgId) => {
         if (!orgId) return;
         try {
-            const res = await fetch(`${API_BASE}/api/org/locations/${orgId}`);
+            const res = await authenticatedFetch(`${API_BASE}/api/org/locations/${orgId}`);
             if (res.ok) {
                 const data = await res.json();
                 setLocations(data.locations || []);
@@ -30,7 +46,7 @@ export const AuthProvider = ({ children }) => {
     // Platform admin: fetch all orgs and all locations
     const fetchAllOrgs = async () => {
         try {
-            const res = await fetch(`${API_BASE}/api/admin/clinics?limit=200`);
+            const res = await authenticatedFetch(`${API_BASE}/api/admin/clinics?limit=200`);
             if (res.ok) {
                 const data = await res.json();
                 const orgs = data.clinics || [];
@@ -95,7 +111,7 @@ export const AuthProvider = ({ children }) => {
         try {
             const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
                 if (!isMounted) return;
-                console.log('Auth state change:', event);
+                // Auth state change handled
 
                 if (event === 'SIGNED_OUT') {
                     setUser(null);
@@ -118,9 +134,7 @@ export const AuthProvider = ({ children }) => {
      * Login
      */
     const login = async (email, password) => {
-        console.log('AuthContext: Starting login...');
         const session = await authService.login(email, password);
-        console.log('AuthContext: Login returned session:', session?.email, session?.role);
 
         setUser(session);
 
@@ -137,7 +151,6 @@ export const AuthProvider = ({ children }) => {
             fetchLocations(session.orgId);
         }
 
-        console.log('AuthContext: State updated, returning session');
         return session;
     };
 
@@ -145,7 +158,27 @@ export const AuthProvider = ({ children }) => {
      * Sign up
      */
     const signUp = async (userData) => {
-        return await authService.signUp(userData);
+        const result = await authService.signUp(userData);
+
+        // If signup returned a session, set user state (mirror what login does)
+        if (result.session) {
+            setUser(result.session);
+
+            const saved = authService.getSelectedLocation();
+            if (saved) {
+                setSelectedLocationIdState(saved);
+            } else if (result.session.locationIds?.length > 0) {
+                setSelectedLocationIdState(result.session.locationIds[0]);
+            }
+
+            if (result.session.role === 'platform_admin') {
+                fetchAllOrgs();
+            } else if (result.session.orgId) {
+                fetchLocations(result.session.orgId);
+            }
+        }
+
+        return result;
     };
 
     /**
@@ -162,6 +195,15 @@ export const AuthProvider = ({ children }) => {
      * Set selected location
      */
     const setSelectedLocation = (locationId) => {
+        // Validate access: non-admin users can only select locations in their org
+        if (user?.role !== 'platform_admin') {
+            const hasAccess = user?.locationIds?.includes(locationId) ||
+                locations.some(loc => loc.id === locationId && loc.org_id === user?.orgId);
+            if (!hasAccess) {
+                console.warn('User does not have access to location:', locationId);
+                return;
+            }
+        }
         authService.setSelectedLocation(locationId);
         setSelectedLocationIdState(locationId);
     };
@@ -204,6 +246,7 @@ export const AuthProvider = ({ children }) => {
         allOrgs,
         setSelectedLocation,
         getActiveLocationId,
+        authenticatedFetch,
         login,
         signUp,
         logout,

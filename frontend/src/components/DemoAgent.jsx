@@ -5,10 +5,10 @@ import { base64ToUint8Array, createPcmBlob, decodeAudioData } from '../utils/aud
 import './DemoAgent.css';
 
 // Demo system prompt - focuses on explaining Healix.ai to visitors
-const DEMO_SYSTEM_PROMPT = `You are Maya, an AI voice assistant demo for Healix.ai. Your purpose is to showcase the capabilities of Maya to dental clinics visiting our website.
+const DEMO_SYSTEM_PROMPT = `You are Maya, an AI voice assistant demo for Healix.ai. Your purpose is to showcase the capabilities of Maya to clinics visiting our website.
 
 PERSONALITY:
-- Friendly, professional, and enthusiastic about helping dental clinics
+- Friendly, professional, and enthusiastic about helping clinics
 - Speak clearly and concisely
 - Be conversational and natural
 
@@ -19,7 +19,8 @@ MULTILINGUAL:
 
 WHAT YOU KNOW:
 1. PRODUCT OVERVIEW:
-   - Healix.ai provides Maya, a 24/7 AI voice assistant for dental clinics in India
+   - Healix.ai provides Maya, a 24/7 AI voice assistant for clinics across all medical specialties
+   - Supports dental, dermatology, ophthalmology, orthopedics, pediatrics, gynecology, ENT, general practice, cardiology, and more
    - Answers missed calls after 5 rings
    - Collects patient information naturally through conversation in 11 Indian languages
    - Stores data securely in a cloud admin dashboard
@@ -155,9 +156,10 @@ export default function DemoAgent() {
 
             // Connect to Gemini Live with callbacks pattern - use same model as VoiceSimulation
             const modelId = 'gemini-2.5-flash-native-audio-preview-09-2025';
-            console.log("[Demo] Connecting to Gemini Live with model:", modelId);
-            console.log("[Demo] API Key present:", !!apiKey);
-            console.log("[Demo] API Key (first 10 chars):", apiKey.substring(0, 10) + "...");
+            // API key and model logged only in development
+            if (import.meta.env.DEV) {
+                console.log("[Demo] Connecting to Gemini Live with model:", modelId);
+            }
 
             const session = await ai.live.connect({
                 model: modelId,

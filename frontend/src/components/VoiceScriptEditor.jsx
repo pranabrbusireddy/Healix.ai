@@ -58,7 +58,7 @@ export default function VoiceScriptEditor() {
                 const loc = getSelectedLocation();
                 const defaultScript = getVoiceScript(
                     selectedLocationId,
-                    user?.orgName || 'Dental Clinic',
+                    user?.orgName || 'Clinic',
                     loc?.name || ''
                 );
                 setScript(defaultScript.systemInstruction);
@@ -69,7 +69,7 @@ export default function VoiceScriptEditor() {
             const loc = getSelectedLocation();
             const defaultScript = getVoiceScript(
                 selectedLocationId,
-                user?.orgName || 'Dental Clinic',
+                user?.orgName || 'Clinic',
                 loc?.name || ''
             );
             setScript(defaultScript.systemInstruction);
@@ -116,7 +116,7 @@ export default function VoiceScriptEditor() {
             const loc = getSelectedLocation();
             const defaultScript = getVoiceScript(
                 selectedLocationId,
-                user?.orgName || 'Dental Clinic',
+                user?.orgName || 'Clinic',
                 loc?.name || ''
             );
             setScript(defaultScript.systemInstruction);
@@ -125,7 +125,7 @@ export default function VoiceScriptEditor() {
 
     if (locations.length === 0) {
         return (
-            <div className="text-center py-8" style={{ color: theme.textPrimaryMuted }}>
+            <div className="text-center py-8" style={{ color: theme.textMuted }}>
                 No locations available. Register a clinic to manage voice scripts.
             </div>
         );
@@ -136,7 +136,7 @@ export default function VoiceScriptEditor() {
             {/* Location Selector & Actions */}
             <div className="flex flex-wrap gap-4 items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <FileText size={20} style={{ color: theme.textPrimaryMuted }} />
+                    <FileText size={20} style={{ color: theme.textMuted }} />
                     <select
                         value={selectedLocationId}
                         onChange={(e) => setSelectedLocationId(e.target.value)}
@@ -216,7 +216,7 @@ export default function VoiceScriptEditor() {
                         border: `1px solid ${theme.accentPrimary}40`
                     }}
                 >
-                    <p className="text-sm" style={{ color: theme.textPrimaryMuted }}>
+                    <p className="text-sm" style={{ color: theme.textMuted }}>
                         <strong>Last saved:</strong> {lastSaved.toLocaleString()}
                     </p>
                 </div>
@@ -240,14 +240,14 @@ export default function VoiceScriptEditor() {
                     <h3 className="font-semibold" style={{ color: theme.textPrimary }}>
                         System Instruction
                     </h3>
-                    <p className="text-sm mt-1" style={{ color: theme.textPrimaryMuted }}>
+                    <p className="text-sm mt-1" style={{ color: theme.textMuted }}>
                         This prompt controls how the voice agent interacts with patients.
                     </p>
                 </div>
 
                 <div className="p-4">
                     {loading ? (
-                        <div className="text-center py-8" style={{ color: theme.textPrimaryMuted }}>
+                        <div className="text-center py-8" style={{ color: theme.textMuted }}>
                             Loading script...
                         </div>
                     ) : (
@@ -273,7 +273,7 @@ export default function VoiceScriptEditor() {
                         borderTop: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                     }}
                 >
-                    <p className="text-xs" style={{ color: theme.textPrimaryMuted }}>
+                    <p className="text-xs" style={{ color: theme.textMuted }}>
                         <strong>Character count:</strong> {script.length} characters
                     </p>
                 </div>
@@ -292,25 +292,25 @@ export default function VoiceScriptEditor() {
                 </h3>
                 <div className="space-y-2 text-sm">
                     <div className="flex justify-between">
-                        <span style={{ color: theme.textPrimaryMuted }}>Model:</span>
+                        <span style={{ color: theme.textMuted }}>Model:</span>
                         <span className="font-mono" style={{ color: theme.textPrimary }}>
                             gemini-2.5-flash-native-audio-preview
                         </span>
                     </div>
                     <div className="flex justify-between">
-                        <span style={{ color: theme.textPrimaryMuted }}>Voice:</span>
+                        <span style={{ color: theme.textMuted }}>Voice:</span>
                         <span className="font-mono" style={{ color: theme.textPrimary }}>
                             Kore
                         </span>
                     </div>
                     <div className="flex justify-between">
-                        <span style={{ color: theme.textPrimaryMuted }}>Location:</span>
+                        <span style={{ color: theme.textMuted }}>Location:</span>
                         <span className="font-mono" style={{ color: theme.textPrimary }}>
                             {getSelectedLocation()?.name || 'None'}
                         </span>
                     </div>
                     <div className="flex justify-between">
-                        <span style={{ color: theme.textPrimaryMuted }}>Languages:</span>
+                        <span style={{ color: theme.textMuted }}>Languages:</span>
                         <span className="font-mono" style={{ color: theme.textPrimary }}>
                             11 (EN, HI, TA, TE, ML, UR, KN, BN, MR, GU, PA)
                         </span>
@@ -329,7 +329,7 @@ export default function VoiceScriptEditor() {
                 <h3 className="font-semibold mb-3" style={{ color: theme.textPrimary }}>
                     Script Guidelines
                 </h3>
-                <ul className="space-y-2 text-sm" style={{ color: theme.textPrimaryMuted }}>
+                <ul className="space-y-2 text-sm" style={{ color: theme.textMuted }}>
                     <li>- Start with language selection (11 Indian languages supported)</li>
                     <li>- Keep the greeting professional and friendly</li>
                     <li>- DO NOT include appointment scheduling language</li>

@@ -44,13 +44,13 @@ DATA TO COLLECT (in the caller's chosen language):
    - Repeat back for confirmation
 
 4. **Insurance Provider**
-   - Ask: "Who is your dental insurance provider?"
+   - Ask: "Who is your insurance provider?"
    - Accept: "I don't have insurance" or specific provider names
    - Many patients in India pay out-of-pocket — that's fine
 
 5. **Reason for Visit**
    - Ask: "What can we help you with today?"
-   - Examples: cleaning, checkup, toothache, emergency, consultation
+   - Examples: checkup, consultation, follow-up, emergency, new concern
    - Get brief description
 
 CONVERSATION FLOW:
@@ -103,7 +103,7 @@ const SAVE_INQUIRY_TOOL = {
             },
             insuranceProvider: {
                 type: 'string',
-                description: 'Dental insurance provider or "No insurance"'
+                description: 'Insurance provider or "No insurance"'
             },
             reasonForVisit: {
                 type: 'string',
@@ -121,7 +121,7 @@ const SAVE_INQUIRY_TOOL = {
  * @param {string} locationName - Location name (optional)
  * @returns {Object} Voice script configuration
  */
-export function getVoiceScript(locationId, clinicName = 'Dental Clinic', locationName = '') {
+export function getVoiceScript(locationId, clinicName = 'Clinic', locationName = '') {
     return {
         locationId,
         clinicName: locationName ? `${clinicName} - ${locationName}` : clinicName,
@@ -140,7 +140,7 @@ export function getVoiceScript(locationId, clinicName = 'Dental Clinic', locatio
  * @returns {string} Display name
  */
 export function getClinicDisplayName(clinicName, locationName) {
-    if (!clinicName) return 'Dental Clinic';
+    if (!clinicName) return 'Clinic';
     return locationName ? `${clinicName} - ${locationName}` : clinicName;
 }
 

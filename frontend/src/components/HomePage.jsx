@@ -17,8 +17,6 @@ import {
     Star,
     Menu,
     X,
-    Sun,
-    Moon,
     MapPin,
     IndianRupee,
     Languages,
@@ -27,6 +25,7 @@ import {
     Zap
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import ThemeToggle from './ui/ThemeToggle';
 import DemoAgent from './DemoAgent';
 import './HomePage.css';
 
@@ -90,19 +89,19 @@ const testimonials = [
     {
         quote: "Maya handles calls in Hindi and English seamlessly. We're capturing 40% more patient inquiries from missed calls.",
         name: 'Dr. Priya Mehta',
-        role: 'Owner, Mehta Dental Clinic, Mumbai',
+        role: 'Owner, Mehta Clinic, Mumbai',
         avatar: '👩‍⚕️'
     },
     {
         quote: "Our patients in Chennai love that Maya speaks Tamil. The voice agent sounds incredibly natural.",
         name: 'Dr. Karthik Rajan',
-        role: 'Practice Manager, Rajan Family Dentistry',
+        role: 'Practice Manager, Rajan Family Clinic',
         avatar: '👨‍💼'
     },
     {
         quote: "Setup took less than an hour and we saw results on day one. Best investment for our practice across 3 locations.",
         name: 'Dr. Ananya Sharma',
-        role: 'Orthodontist, Sharma Dental Care, Delhi',
+        role: 'Orthopedic Surgeon, Sharma Care, Delhi',
         avatar: '👩‍⚕️'
     }
 ];
@@ -111,7 +110,7 @@ const testimonials = [
 const faqItems = [
     {
         question: 'What is Healix.ai?',
-        answer: 'Healix.ai is an intelligent voice assistant platform designed specifically for dental clinics. It answers missed calls, collects patient information, and ensures no inquiry goes unanswered.'
+        answer: 'Healix.ai is an intelligent voice assistant platform designed for clinics across all medical specialties. It answers missed calls, collects patient information, and ensures no inquiry goes unanswered.'
     },
     {
         question: 'How does the voice agent work?',
@@ -127,7 +126,7 @@ const faqItems = [
     },
     {
         question: 'Which clinics can use Healix.ai?',
-        answer: 'Healix.ai is designed for dental practices of all sizes across India. Whether you\'re a solo practitioner or a multi-location clinic, Healix.ai scales to meet your needs.'
+        answer: 'Healix.ai is designed for clinics of all sizes and specialties across India — dental, dermatology, ophthalmology, orthopedics, pediatrics, gynecology, ENT, general practice, cardiology, and more. Whether you\'re a solo practitioner or a multi-location clinic, Healix.ai scales to meet your needs.'
     },
     {
         question: 'How long does setup take?',
@@ -164,35 +163,15 @@ export default function HomePage() {
     const [currentTestimonial, setCurrentTestimonial] = useState(0);
     const [openFaq, setOpenFaq] = useState(null);
     const [scrolled, setScrolled] = useState(false);
-    const [scrollY, setScrollY] = useState(0);
 
-    // Particle positions state
-    const [particlePositions, setParticlePositions] = useState([
-        { left: 12, top: 18 },
-        { left: 78, top: 25 },
-        { left: 45, top: 65 },
-        { left: 85, top: 72 },
-        { left: 20, top: 85 }
-    ]);
-
-    // Handle scroll for navbar and parallax effect
+    // Handle scroll for navbar
     useEffect(() => {
         const handleScroll = () => {
             setScrolled(window.scrollY > 50);
-            setScrollY(window.scrollY);
         };
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
-
-    // Rearrange particles on click
-    const handlePageClick = () => {
-        const newPositions = particlePositions.map(() => ({
-            left: Math.random() * 90 + 5,  // 5% to 95%
-            top: Math.random() * 85 + 10   // 10% to 95%
-        }));
-        setParticlePositions(newPositions);
-    };
 
     const nextTestimonial = () => {
         setCurrentTestimonial((prev) => (prev + 1) % testimonials.length);
@@ -207,36 +186,15 @@ export default function HomePage() {
     };
 
     return (
-        <div className="home-page" style={{ background: theme.bgPrimary, color: theme.textPrimary }} onClick={handlePageClick}>
-            {/* Ambient glow effects */}
-            <div className="ambient-glow ambient-glow-top-left" />
-            <div className="ambient-glow ambient-glow-bottom-right" />
-
-            {/* Medical plus signs with parallax scrolling and dynamic positions */}
-            <div className="floating-particles">
-                {particlePositions.map((pos, index) => (
-                    <div
-                        key={index}
-                        className={`particle plus-${index + 1}`}
-                        style={{
-                            transform: `translateY(${scrollY * (0.2 + index * 0.05)}px)`,
-                            left: `${pos.left}%`,
-                            top: `${pos.top}%`
-                        }}
-                    >
-                        ➕
-                    </div>
-                ))}
-            </div>
-
+        <div className="home-page" style={{ background: 'transparent', color: theme.textPrimary }}>
             {/* Navigation */}
             <nav className={`navbar ${scrolled ? 'navbar-scrolled' : ''}`} style={{
-                backgroundColor: `${themeName === 'dark' ? 'rgba(0, 0, 0, 0.8)' : 'rgba(255, 255, 255, 0.8)'}`,
+                backgroundColor: `${themeName === 'dark' ? 'rgba(0, 0, 0, 0.7)' : 'rgba(255, 255, 255, 0.7)'}`,
                 borderBottom: `1px solid ${theme.border}`
             }}>
                 <div className="navbar-container">
-                    <Link to="/" className="navbar-logo" style={{ color: theme.textPrimary }}>
-                        Healix<span className="logo-dot">.ai</span>
+                    <Link to="/" className="navbar-logo" style={{ color: theme.textPrimary, display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
+                        <img src="/healix-logo.png" alt="Healix" style={{ height: '3.5rem', width: '3.5rem', filter: themeName === 'dark' ? 'invert(1)' : 'none' }} />
                     </Link>
 
                     {/* Desktop Nav */}
@@ -248,18 +206,8 @@ export default function HomePage() {
                         ))}
                     </div>
 
-                    {/* Theme Toggle Button */}
-                    <button
-                        onClick={toggleTheme}
-                        className="theme-toggle-btn"
-                        title={`Switch to ${themeName === 'dark' ? 'light' : 'dark'} mode`}
-                    >
-                        {themeName === 'dark' ? (
-                            <Sun size={20} />
-                        ) : (
-                            <Moon size={20} />
-                        )}
-                    </button>
+                    {/* Theme Toggle */}
+                    <ThemeToggle />
 
                     <div className="navbar-auth-buttons">
                         <Link to="/auth?mode=signin" className="navbar-signin">
@@ -298,27 +246,7 @@ export default function HomePage() {
                         ))}
 
                         {/* Mobile Theme Toggle */}
-                        <button
-                            onClick={toggleTheme}
-                            className="theme-toggle-btn mobile-theme-toggle"
-                            style={{
-                                backgroundColor: `${theme.accentPrimary}15`,
-                                color: theme.accentPrimary,
-                                borderColor: `${theme.accentPrimary}30`
-                            }}
-                        >
-                            {themeName === 'dark' ? (
-                                <>
-                                    <Sun size={20} />
-                                    <span>Light Mode</span>
-                                </>
-                            ) : (
-                                <>
-                                    <Moon size={20} />
-                                    <span>Dark Mode</span>
-                                </>
-                            )}
-                        </button>
+                        <ThemeToggle />
 
                         <Link
                             to="/auth?mode=signin"
@@ -562,7 +490,7 @@ export default function HomePage() {
             {/* Testimonials */}
             <section id="testimonials" className="testimonials-section">
                 <div className="section-header">
-                    <h2 className="section-title">Trusted by Dental Professionals</h2>
+                    <h2 className="section-title">Trusted by Healthcare Professionals</h2>
                     <p className="section-subtitle">
                         Join a growing community of clinics that trust Maya for seamless patient communication.
                     </p>
@@ -639,11 +567,12 @@ export default function HomePage() {
             <footer className="footer">
                 <div className="footer-container">
                     <div className="footer-brand">
-                        <Link to="/" className="footer-logo">
-                            Healix<span className="logo-dot">.ai</span>
+                        <Link to="/" className="footer-logo" style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', textDecoration: 'none' }}>
+                            <img src="/healix-logo.png" alt="Healix" style={{ height: '3.5rem', width: '3.5rem', filter: themeName === 'dark' ? 'invert(1)' : 'none' }} />
+                            <span style={{ fontSize: '0.65rem', fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', marginTop: '4px', color: 'var(--text-primary)' }}>Healix</span>
                         </Link>
                         <p className="footer-tagline">
-                            AI Voice Assistant for Dental Clinics.
+                            AI Voice Assistant for Clinics.
                             Never miss a patient call again.
                         </p>
                     </div>

@@ -19,7 +19,7 @@ import { generateId } from '../utils/helpers';
  * @param {boolean} props.testMode - Mark collected data as test data
  * @param {Function} props.onInquiryCollected - Optional callback when inquiry is saved
  */
-export default function VoiceAgentLite({ locationId, clinicName = 'Dental Clinic', locationName = '', testMode = false, onInquiryCollected }) {
+export default function VoiceAgentLite({ locationId, clinicName = 'Clinic', locationName = '', testMode = false, onInquiryCollected }) {
     const { theme } = useTheme();
     const { user } = useAuth();
 
@@ -241,11 +241,20 @@ export default function VoiceAgentLite({ locationId, clinicName = 'Dental Clinic
 
     const stopSession = () => {
         if (pcAudioSenderRef.current) {
-            pcAudioSenderRef.current.stop();
+            try {
+                pcAudioSenderRef.current.stop();
+            } catch (e) { /* already stopped */ }
             pcAudioSenderRef.current.stream?.getTracks().forEach(track => track.stop());
+            pcAudioSenderRef.current = null;
         }
-        if (sessionRef.current) sessionRef.current.close?.();
-        if (callTimerRef.current) clearInterval(callTimerRef.current);
+        if (sessionRef.current) {
+            sessionRef.current.close?.();
+            sessionRef.current = null;
+        }
+        if (callTimerRef.current) {
+            clearInterval(callTimerRef.current);
+            callTimerRef.current = null;
+        }
         setIsActive(false);
         setStatus('idle');
         setVolume(0);
@@ -255,7 +264,11 @@ export default function VoiceAgentLite({ locationId, clinicName = 'Dental Clinic
     useEffect(() => {
         return () => {
             stopSession();
-            if (audioContextRef.current) audioContextRef.current.close();
+            if (audioContextRef.current) {
+                audioContextRef.current.close().catch(() => {});
+                audioContextRef.current = null;
+            }
+            analyzerRef.current = null;
         };
     }, []);
 
@@ -271,7 +284,7 @@ export default function VoiceAgentLite({ locationId, clinicName = 'Dental Clinic
                 <h2 className="text-3xl font-bold mb-2" style={{ color: theme.textPrimary }}>
                     {displayName} - Voice Agent
                 </h2>
-                <p style={{ color: theme.textPrimaryMuted }}>
+                <p style={{ color: theme.textMuted }}>
                     Data Collection Assistant {testMode && '(Test Mode)'}
                 </p>
             </div>
@@ -295,7 +308,7 @@ export default function VoiceAgentLite({ locationId, clinicName = 'Dental Clinic
                         </span>
                     </div>
                     {isActive && (
-                        <div style={{ color: theme.textPrimaryMuted }}>
+                        <div style={{ color: theme.textMuted }}>
                             {formatDuration(callDuration)}
                         </div>
                     )}
@@ -305,11 +318,11 @@ export default function VoiceAgentLite({ locationId, clinicName = 'Dental Clinic
                     <div
                         className="relative w-32 h-32 rounded-full flex items-center justify-center transition-all duration-300"
                         style={{
-                            background: isActive ? `${theme.accentPrimary}20` : `${theme.textPrimaryMuted}10`,
+                            background: isActive ? `${theme.accentPrimary}20` : `${theme.textMuted}10`,
                             transform: `scale(${1 + volume * 0.2})`
                         }}
                     >
-                        <Mic size={48} style={{ color: isActive ? theme.accentPrimary : theme.textPrimaryMuted }} />
+                        <Mic size={48} style={{ color: isActive ? theme.accentPrimary : theme.textMuted }} />
                     </div>
                 </div>
 
@@ -351,7 +364,7 @@ export default function VoiceAgentLite({ locationId, clinicName = 'Dental Clinic
                     <button
                         onClick={() => setShowTranscript(!showTranscript)}
                         className="p-2 rounded-lg hover:bg-opacity-10"
-                        style={{ color: theme.textPrimaryMuted }}
+                        style={{ color: theme.textMuted }}
                     >
                         {showTranscript ? <EyeOff size={20} /> : <Eye size={20} />}
                     </button>
@@ -360,7 +373,7 @@ export default function VoiceAgentLite({ locationId, clinicName = 'Dental Clinic
                 {showTranscript && (
                     <div className="p-4 max-h-96 overflow-y-auto space-y-3">
                         {transcript.length === 0 ? (
-                            <p className="text-center" style={{ color: theme.textPrimaryMuted }}>
+                            <p className="text-center" style={{ color: theme.textMuted }}>
                                 Start a call to see the transcript...
                             </p>
                         ) : (
@@ -370,16 +383,16 @@ export default function VoiceAgentLite({ locationId, clinicName = 'Dental Clinic
                                         className="px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap"
                                         style={{
                                             background: entry.role === 'maya' ? `${theme.accentPrimary}20` :
-                                                       entry.role === 'system' ? `${theme.textPrimaryMuted}20` : '#3b82f620',
+                                                       entry.role === 'system' ? `${theme.textMuted}20` : '#3b82f620',
                                             color: entry.role === 'maya' ? theme.accentPrimary :
-                                                  entry.role === 'system' ? theme.textPrimaryMuted : '#3b82f6'
+                                                  entry.role === 'system' ? theme.textMuted : '#3b82f6'
                                         }}
                                     >
                                         {entry.role.toUpperCase()}
                                     </div>
                                     <div className="flex-1">
                                         <p style={{ color: theme.textPrimary }}>{entry.text}</p>
-                                        <p className="text-xs mt-1" style={{ color: theme.textPrimaryMuted }}>
+                                        <p className="text-xs mt-1" style={{ color: theme.textMuted }}>
                                             {entry.timestamp}
                                         </p>
                                     </div>

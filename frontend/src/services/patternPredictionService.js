@@ -1,7 +1,7 @@
 /**
  * PATTERN PREDICTION SERVICE
  * 
- * Professional analytics engine for dental practice management.
+ * Professional analytics engine for clinic practice management.
  * Analyzes scheduling patterns to optimize operations and increase revenue.
  * 
  * Key Metrics:
@@ -29,7 +29,7 @@ export const PatternPredictionService = {
         const locationStats = this.getLocationStats(appointments);
         const peakTimes = this.identifyPeakTimes(hourlyDistribution);
         const predictions = this.generatePredictions(appointments, hourlyDistribution, dailyDistribution);
-        const dentalMetrics = this.calculateDentalMetrics(appointments);
+        const clinicMetrics = this.calculateClinicMetrics(appointments);
 
         return {
             hourlyDistribution,
@@ -38,17 +38,17 @@ export const PatternPredictionService = {
             locationStats,
             peakTimes,
             predictions,
-            dentalMetrics,
-            insights: this.generateProfessionalInsights(predictions, peakTimes, dailyDistribution, dentalMetrics),
-            recommendations: this.generateActionableRecommendations(predictions, peakTimes, dentalMetrics),
+            clinicMetrics,
+            insights: this.generateProfessionalInsights(predictions, peakTimes, dailyDistribution, clinicMetrics),
+            recommendations: this.generateActionableRecommendations(predictions, peakTimes, clinicMetrics),
             lastUpdated: new Date().toISOString()
         };
     },
 
     /**
-     * Calculate dental-specific business metrics
+     * Calculate clinic-specific business metrics
      */
-    calculateDentalMetrics(appointments) {
+    calculateClinicMetrics(appointments) {
         const total = appointments.length;
         const confirmed = appointments.filter(a => a.status === 'confirmed').length;
         const newPatients = appointments.filter(a => a.isNewPatient || a.reasonForCall?.toLowerCase().includes('new')).length;
@@ -302,20 +302,20 @@ export const PatternPredictionService = {
     /**
      * Generate professional, actionable insights
      */
-    generateProfessionalInsights(predictions, peakTimes, dailyDist, dentalMetrics) {
+    generateProfessionalInsights(predictions, peakTimes, dailyDist, clinicMetrics) {
         const insights = [];
 
         // Total Appointments Insight
         insights.push({
             category: 'Volume',
             title: 'Total Appointments',
-            value: `${dentalMetrics.totalAppointments}`,
-            description: dentalMetrics.totalAppointments >= 50
+            value: `${clinicMetrics.totalAppointments}`,
+            description: clinicMetrics.totalAppointments >= 50
                 ? 'Strong appointment volume. Continue monitoring trends for growth opportunities.'
-                : dentalMetrics.totalAppointments >= 20
+                : clinicMetrics.totalAppointments >= 20
                     ? 'Moderate volume with room for expansion. Focus on patient retention and referrals.'
                     : 'Building your patient base. Consider outreach and marketing initiatives.',
-            status: dentalMetrics.totalAppointments >= 50 ? 'positive' : dentalMetrics.totalAppointments >= 20 ? 'neutral' : 'attention',
+            status: clinicMetrics.totalAppointments >= 50 ? 'positive' : clinicMetrics.totalAppointments >= 20 ? 'neutral' : 'attention',
             icon: 'activity'
         });
 
@@ -348,16 +348,16 @@ export const PatternPredictionService = {
         insights.push({
             category: 'Growth',
             title: 'New Patient Acquisition',
-            value: `${dentalMetrics.newPatientRate}%`,
-            description: dentalMetrics.newPatientRate >= 20
+            value: `${clinicMetrics.newPatientRate}%`,
+            description: clinicMetrics.newPatientRate >= 20
                 ? 'Strong new patient flow indicates healthy practice growth.'
                 : 'Consider marketing initiatives to increase new patient acquisition.',
-            status: dentalMetrics.newPatientRate >= 20 ? 'positive' : dentalMetrics.newPatientRate >= 10 ? 'neutral' : 'attention',
+            status: clinicMetrics.newPatientRate >= 20 ? 'positive' : clinicMetrics.newPatientRate >= 10 ? 'neutral' : 'attention',
             icon: 'users'
         });
 
         // Top Appointment Type
-        const appointmentTypes = dentalMetrics.appointmentsByType || {};
+        const appointmentTypes = clinicMetrics.appointmentsByType || {};
         const topType = Object.entries(appointmentTypes).sort((a, b) => b[1] - a[1])[0];
         if (topType && topType[1] > 0) {
             const typeLabels = {
@@ -383,11 +383,11 @@ export const PatternPredictionService = {
     /**
      * Generate specific, actionable recommendations
      */
-    generateActionableRecommendations(predictions, peakTimes, dentalMetrics) {
+    generateActionableRecommendations(predictions, peakTimes, clinicMetrics) {
         const recommendations = [];
 
         // Low utilization recommendation
-        if (dentalMetrics.chairUtilization < 70) {
+        if (clinicMetrics.chairUtilization < 70) {
             recommendations.push({
                 priority: 'High',
                 category: 'Patient Acquisition',
@@ -416,7 +416,7 @@ export const PatternPredictionService = {
         }
 
         // Confirmation rate improvement
-        if (dentalMetrics.confirmationRate < 80) {
+        if (clinicMetrics.confirmationRate < 80) {
             recommendations.push({
                 priority: 'High',
                 category: 'Patient Communication',
@@ -480,7 +480,7 @@ export const PatternPredictionService = {
             locationStats: {},
             peakTimes: { busiest: [], slowest: [], average: 0, peakHour: 'N/A', peakCount: 0 },
             predictions: { nextWeek: {}, staffingRecommendations: {}, alerts: [] },
-            dentalMetrics: {
+            clinicMetrics: {
                 totalAppointments: 0,
                 confirmationRate: 0,
                 newPatientRate: 0,

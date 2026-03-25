@@ -3,11 +3,19 @@
  * API client for platform admin endpoints (/api/admin/*)
  */
 
+import { supabase } from './supabaseClient';
+
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 async function adminFetch(path, options = {}) {
+    // Inject auth token from Supabase session
+    const { data: { session } } = await supabase.auth.getSession();
+    const authHeaders = session?.access_token
+        ? { 'Authorization': `Bearer ${session.access_token}` }
+        : {};
+
     const res = await fetch(`${API_URL}/api/admin${path}`, {
-        headers: { 'Content-Type': 'application/json', ...options.headers },
+        headers: { 'Content-Type': 'application/json', ...authHeaders, ...options.headers },
         ...options,
     });
     if (!res.ok) {

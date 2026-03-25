@@ -58,58 +58,10 @@ export default function SecurityLogs() {
             setLogs(logData);
         } catch (error) {
             console.error('Error loading security logs:', error);
-            // Use mock data for demonstration
-            setLogs(generateMockLogs());
+            setLogs([]);
         } finally {
             setLoading(false);
         }
-    };
-
-    const generateMockLogs = () => {
-        return [
-            {
-                id: '1',
-                timestamp: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
-                eventType: 'login_success',
-                username: 'clinic_admin',
-                ipAddress: '192.168.1.100',
-                userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
-            },
-            {
-                id: '2',
-                timestamp: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
-                eventType: 'login_failed',
-                username: 'org_owner',
-                ipAddress: '192.168.1.105',
-                userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-                failureReason: 'Invalid password'
-            },
-            {
-                id: '3',
-                timestamp: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
-                eventType: 'login_success',
-                username: 'platform_admin',
-                ipAddress: '192.168.1.120',
-                userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
-            },
-            {
-                id: '4',
-                timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
-                eventType: 'logout',
-                username: 'clinic_admin',
-                ipAddress: '192.168.1.100',
-                userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
-            },
-            {
-                id: '5',
-                timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24 * 2).toISOString(),
-                eventType: 'login_failed',
-                username: 'unknown_user',
-                ipAddress: '203.0.113.42',
-                userAgent: 'curl/7.68.0',
-                failureReason: 'User not found'
-            }
-        ];
     };
 
     const getEventIcon = (eventType) => {
@@ -119,7 +71,7 @@ export default function SecurityLogs() {
             case 'login_failed':
                 return <XCircle size={20} style={{ color: '#dc2626' }} />;
             case 'logout':
-                return <Shield size={20} style={{ color: theme.textPrimaryMuted }} />;
+                return <Shield size={20} style={{ color: theme.textMuted }} />;
             default:
                 return <AlertTriangle size={20} style={{ color: '#ca8a04' }} />;
         }
@@ -161,7 +113,7 @@ export default function SecurityLogs() {
             <div className="flex flex-wrap gap-4 items-center justify-between">
                 {/* Event Type Filter */}
                 <div className="flex items-center gap-2">
-                    <Filter size={20} style={{ color: theme.textPrimaryMuted }} />
+                    <Filter size={20} style={{ color: theme.textMuted }} />
                     <select
                         value={filterType}
                         onChange={(e) => setFilterType(e.target.value)}
@@ -181,7 +133,7 @@ export default function SecurityLogs() {
 
                 {/* Date Range Filter */}
                 <div className="flex items-center gap-2">
-                    <Calendar size={20} style={{ color: theme.textPrimaryMuted }} />
+                    <Calendar size={20} style={{ color: theme.textMuted }} />
                     <select
                         value={dateRange}
                         onChange={(e) => setDateRange(e.target.value)}
@@ -220,7 +172,7 @@ export default function SecurityLogs() {
                         border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                     }}
                 >
-                    <p className="text-sm font-medium mb-2" style={{ color: theme.textPrimaryMuted }}>
+                    <p className="text-sm font-medium mb-2" style={{ color: theme.textMuted }}>
                         Total Events
                     </p>
                     <p className="text-2xl font-bold" style={{ color: theme.textPrimary }}>
@@ -235,7 +187,7 @@ export default function SecurityLogs() {
                         border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                     }}
                 >
-                    <p className="text-sm font-medium mb-2" style={{ color: theme.textPrimaryMuted }}>
+                    <p className="text-sm font-medium mb-2" style={{ color: theme.textMuted }}>
                         Successful Logins
                     </p>
                     <p className="text-2xl font-bold" style={{ color: '#16a34a' }}>
@@ -250,7 +202,7 @@ export default function SecurityLogs() {
                         border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                     }}
                 >
-                    <p className="text-sm font-medium mb-2" style={{ color: theme.textPrimaryMuted }}>
+                    <p className="text-sm font-medium mb-2" style={{ color: theme.textMuted }}>
                         Failed Logins
                     </p>
                     <p className="text-2xl font-bold" style={{ color: '#dc2626' }}>
@@ -268,11 +220,11 @@ export default function SecurityLogs() {
                 }}
             >
                 {loading ? (
-                    <div className="p-8 text-center" style={{ color: theme.textPrimaryMuted }}>
+                    <div className="p-8 text-center" style={{ color: theme.textMuted }}>
                         Loading security logs...
                     </div>
                 ) : logs.length === 0 ? (
-                    <div className="p-8 text-center" style={{ color: theme.textPrimaryMuted }}>
+                    <div className="p-8 text-center" style={{ color: theme.textMuted }}>
                         No security logs found for the selected filters.
                     </div>
                 ) : (
@@ -285,19 +237,19 @@ export default function SecurityLogs() {
                                 }}
                             >
                                 <tr>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>
+                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>
                                         TIMESTAMP
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>
+                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>
                                         EVENT
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>
+                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>
                                         USERNAME
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>
+                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>
                                         IP ADDRESS
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>
+                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>
                                         DETAILS
                                     </th>
                                 </tr>
@@ -314,7 +266,7 @@ export default function SecurityLogs() {
                                                     : 'none'
                                             }}
                                         >
-                                            <td className="px-4 py-3 text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                            <td className="px-4 py-3 text-sm" style={{ color: theme.textMuted }}>
                                                 {formatTimestamp(log.timestamp)}
                                             </td>
                                             <td className="px-4 py-3">
@@ -337,7 +289,7 @@ export default function SecurityLogs() {
                                             <td className="px-4 py-3 font-mono text-sm" style={{ color: theme.textPrimary }}>
                                                 {log.ipAddress}
                                             </td>
-                                            <td className="px-4 py-3 text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                            <td className="px-4 py-3 text-sm" style={{ color: theme.textMuted }}>
                                                 {log.failureReason && (
                                                     <span className="text-xs" style={{ color: '#dc2626' }}>
                                                         {log.failureReason}
@@ -366,7 +318,7 @@ export default function SecurityLogs() {
                     border: `1px solid ${theme.accentPrimary}40`
                 }}
             >
-                <p className="text-sm" style={{ color: theme.textPrimaryMuted }}>
+                <p className="text-sm" style={{ color: theme.textMuted }}>
                     <strong>Note:</strong> Security logging is connected to Supabase. Make sure the security_logs table exists and RLS policies are configured properly.
                 </p>
             </div>

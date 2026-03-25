@@ -14,7 +14,7 @@ const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
  */
 export async function login(email, password) {
     try {
-        console.log('Attempting login:', email);
+        // Auth flow started
 
         const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
             email,
@@ -27,7 +27,7 @@ export async function login(email, password) {
         }
 
         const user = authData.user;
-        console.log('Auth successful, user:', user.id);
+        // Auth successful
 
         // Get user profile
         let { data: userData, error: userError } = await supabase
@@ -54,7 +54,7 @@ export async function login(email, password) {
             .update({ last_login: new Date().toISOString() })
             .eq('id', userData.id);
 
-        console.log('Login successful:', session.email, '- Role:', session.role);
+        // Login complete
         return session;
     } catch (error) {
         console.error('Login error:', error);
@@ -63,91 +63,93 @@ export async function login(email, password) {
 }
 
 /**
- * Sign up a new org owner
+ * Sign up a new org owner.
+ * The backend handles EVERYTHING: auth user creation, org, location, profile.
+ * Frontend just sends form data and then logs in with the created credentials.
  */
-export async function signUp({ email, password, firstName, lastName, clinicName, city, state, numLocations }) {
+export async function signUp({ email, password, firstName, lastName, clinicName, city, state, numLocations, specialty }) {
+    // 1. Send all data to backend — it creates auth user + org + profile atomically
+    let res;
     try {
-        console.log('Signing up new user:', email);
-
-        // 1. Create auth user
-        const { data: authData, error: authError } = await supabase.auth.signUp({
-            email,
-            password,
-            options: {
-                data: {
-                    first_name: firstName,
-                    last_name: lastName
-                }
-            }
+        res = await fetch(`${API_BASE}/api/register`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                email,
+                password,
+                firstName,
+                lastName,
+                clinicName: clinicName || `${firstName}'s Clinic`,
+                city: city || '',
+                state: state || '',
+                numLocations: numLocations || 1,
+                specialty: specialty || 'general_practice',
+            }),
         });
-
-        if (authError) {
-            throw new Error(authError.message);
-        }
-
-        const user = authData.user;
-
-        // 2. Register the organization via backend API
-        let orgData = null;
-        try {
-            const res = await fetch(`${API_BASE}/api/register`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    clinicName: clinicName || `${firstName}'s Clinic`,
-                    businessEmail: email,
-                    ownerName: `${firstName} ${lastName}`,
-                    city: city || '',
-                    state: state || '',
-                    numLocations: numLocations || 1,
-                }),
-            });
-
-            if (res.ok) {
-                orgData = await res.json();
-            } else {
-                console.error('Registration API failed:', await res.text());
-            }
-        } catch (regErr) {
-            console.error('Registration API error:', regErr);
-        }
-
-        // 3. Create user profile linked to the org
-        const role = 'org_owner';
-        const profile = {
-            auth_id: user.id,
-            email: email,
-            username: email.split('@')[0],
-            first_name: firstName,
-            last_name: lastName,
-            role: role,
-            org_id: orgData?.orgId || null,
-            location_ids: orgData?.locationId ? [orgData.locationId] : [],
-            permissions: getDefaultPermissions(role),
-            active: true
-        };
-
-        const { data: userData, error: profileError } = await supabase
-            .from('users')
-            .insert(profile)
-            .select()
-            .single();
-
-        if (profileError) {
-            console.error('Profile creation error:', profileError);
-        }
-
-        return {
-            user,
-            profile: userData || profile,
-            orgId: orgData?.orgId,
-            locationId: orgData?.locationId,
-            needsConfirmation: !authData.session
-        };
-    } catch (error) {
-        console.error('Signup error:', error);
-        throw error;
+    } catch (networkErr) {
+        console.error('Network error during registration:', networkErr);
+        throw new Error('Could not connect to server. Please try again.');
     }
+
+    if (!res.ok) {
+        let detail = 'Registration failed. Please try again.';
+        try {
+            const errBody = await res.json();
+            if (errBody.detail) detail = errBody.detail;
+        } catch (_) { /* use default */ }
+        throw new Error(detail);
+    }
+
+    const orgData = await res.json();
+
+    // 2. If backend says verification is needed, return early — don't auto-login yet
+    if (orgData.needsVerification) {
+        return {
+            needsVerification: true,
+            email: orgData.email || email,
+            orgId: orgData.orgId,
+            locationId: orgData.locationId,
+        };
+    }
+
+    // 3. Log in with the credentials the backend just created
+    const { data: loginData, error: loginError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+    });
+
+    if (loginError) {
+        console.error('Auto-login failed:', loginError);
+        throw new Error('Account created but login failed. Please try signing in manually.');
+    }
+
+    // 4. Build session from the login data + org info
+    const profile = {
+        auth_id: loginData.user.id,
+        email,
+        username: email.split('@')[0],
+        first_name: firstName,
+        last_name: lastName,
+        role: 'org_owner',
+        org_id: orgData.orgId || null,
+        location_ids: orgData.locationId ? [orgData.locationId] : [],
+        permissions: getDefaultPermissions('org_owner'),
+        active: true,
+    };
+
+    const session = createSessionObject(loginData.user, {
+        ...profile,
+        id: loginData.user.id,
+    });
+    localStorage.setItem('healix_session', JSON.stringify(session));
+
+    return {
+        user: loginData.user,
+        profile,
+        orgId: orgData.orgId,
+        locationId: orgData.locationId,
+        session,
+    };
 }
 
 /**
@@ -370,6 +372,54 @@ export function getUserOrgId() {
     return session?.orgId || null;
 }
 
+/**
+ * Verify email with OTP code
+ */
+export async function verifyEmail(email, code) {
+    const res = await fetch(`${API_BASE}/api/verify/email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, code }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+        throw new Error(data.detail || data.error || 'Verification failed');
+    }
+    return data;
+}
+
+/**
+ * Resend OTP code
+ */
+export async function resendOTP(email) {
+    const res = await fetch(`${API_BASE}/api/verify/resend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+        throw new Error(data.detail || data.error || 'Failed to resend code');
+    }
+    return data;
+}
+
+/**
+ * Check if email is verified
+ */
+export async function checkVerificationStatus(email) {
+    const res = await fetch(`${API_BASE}/api/verify/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+        throw new Error(data.detail || 'Check failed');
+    }
+    return data.verified;
+}
+
 // Legacy exports for compatibility
 export const isMasterAdmin = isPlatformAdmin;
 export const isDeveloperAdmin = isPlatformAdmin;
@@ -395,4 +445,7 @@ export default {
     setSelectedLocation,
     getUserLocationIds,
     getUserOrgId,
+    verifyEmail,
+    resendOTP,
+    checkVerificationStatus,
 };

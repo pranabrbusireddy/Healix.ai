@@ -70,24 +70,22 @@ export async function getInquiriesByClinic(locationId, options = {}) {
         const {
             includeTest = false,
             status = null,
-            limitCount = 100
+            limitCount = 50,
+            offset = 0,
         } = options;
 
         let query = supabase
             .from('patient_inquiries')
-            .select('*')
+            .select('*', { count: 'exact' })
             .eq('location_id', locationId)
-            .order('created_at', { ascending: false });
+            .order('created_at', { ascending: false })
+            .range(offset, offset + limitCount - 1);
 
         if (status) {
             query = query.eq('status', status);
         }
 
-        if (limitCount) {
-            query = query.limit(limitCount);
-        }
-
-        const { data, error } = await query;
+        const { data, error, count } = await query;
         if (error) throw error;
 
         return data.map(mapToCamelCase);
@@ -288,12 +286,66 @@ function mapToCamelCase(inquiry) {
         preferredLanguage: inquiry.preferred_language,
         callSource: inquiry.call_source,
         callDuration: inquiry.call_duration,
+        callId: inquiry.call_id,
         transcript: inquiry.transcript,
+        recordingUrl: inquiry.recording_url,
         emailSent: inquiry.email_sent,
         status: inquiry.status,
         createdAt: inquiry.created_at,
         updatedAt: inquiry.updated_at
     };
+}
+
+/**
+ * Map call log database fields to camelCase
+ */
+function mapCallLogToCamelCase(log) {
+    return {
+        id: log.id,
+        orgId: log.org_id,
+        locationId: log.location_id,
+        callSid: log.call_sid,
+        fromNumber: log.from_number,
+        toNumber: log.to_number,
+        duration: log.duration,
+        status: log.status,
+        transcript: log.transcript,
+        recordingUrl: log.recording_url,
+        patientDataCollected: log.patient_data_collected,
+        preferredLanguage: log.preferred_language,
+        qualityScore: log.quality_score,
+        createdAt: log.created_at,
+    };
+}
+
+/**
+ * Get call logs for a specific location
+ * @param {string} locationId - Location UUID
+ * @param {Object} options - Query options
+ * @returns {Promise<Array>} Array of call logs
+ */
+export async function getCallLogsByLocation(locationId, options = {}) {
+    try {
+        const { limitCount = 100 } = options;
+
+        let query = supabase
+            .from('call_logs')
+            .select('*')
+            .eq('location_id', locationId)
+            .order('created_at', { ascending: false });
+
+        if (limitCount) {
+            query = query.limit(limitCount);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        return data.map(mapCallLogToCamelCase);
+    } catch (error) {
+        console.error('Error getting call logs:', error);
+        throw error;
+    }
 }
 
 export default {
@@ -305,5 +357,6 @@ export default {
     deleteInquiry,
     getInquiryStats,
     getRecentInquiries,
-    searchInquiries
+    searchInquiries,
+    getCallLogsByLocation
 };

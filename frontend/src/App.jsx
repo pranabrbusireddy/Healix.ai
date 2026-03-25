@@ -3,6 +3,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import ProtectedRoute from './components/ProtectedRoute';
+import BackgroundPaths from './components/ui/BackgroundPaths';
 import HomePage from './components/HomePage';
 import AuthPage from './components/AuthPage';
 import ClinicAdminDashboard from './components/ClinicAdminDashboard';
@@ -20,6 +21,8 @@ import './App.css';
 function AppContent() {
   return (
     <BrowserRouter>
+      <BackgroundPaths />
+      <div style={{ position: 'relative', zIndex: 1 }}>
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<HomePage />} />
@@ -48,6 +51,7 @@ function AppContent() {
         {/* Fallback - redirect to home page */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </div>
     </BrowserRouter>
   );
 }

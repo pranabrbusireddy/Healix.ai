@@ -18,7 +18,7 @@ import { generateId } from '../utils/helpers';
  * @param {boolean} props.testMode - Mark collected data as test data
  * @param {Function} props.onInquiryCollected - Optional callback when inquiry is saved
  */
-export default function ChatBot({ locationId, clinicName = 'Dental Clinic', locationName = '', testMode = false, onInquiryCollected }) {
+export default function ChatBot({ locationId, clinicName = 'Clinic', locationName = '', testMode = false, onInquiryCollected }) {
     const { theme } = useTheme();
     const { user } = useAuth();
 
@@ -64,7 +64,7 @@ DATA TO COLLECT (in order):
 1. **Full Name** — Ask: "What's your full name?"
 2. **Phone Number** — Ask: "What's the best phone number to reach you?"
 3. **Email Address** — Ask: "What's your email address?"
-4. **Insurance Provider** — Ask: "Who is your dental insurance provider? (Or type 'none' if you don't have insurance)"
+4. **Insurance Provider** — Ask: "Who is your insurance provider? (Or type 'none' if you don't have insurance)"
 5. **Reason for Visit** — Ask: "What can we help you with today?"
 
 CONVERSATION STYLE:
@@ -211,7 +211,7 @@ CLOSING:
                 <h2 className="text-3xl font-bold mb-2" style={{ color: theme.textPrimary }}>
                     {displayName} - Chat Assistant
                 </h2>
-                <p style={{ color: theme.textPrimaryMuted }}>
+                <p style={{ color: theme.textMuted }}>
                     Quick Information Collection {testMode && '(Test Mode)'}
                 </p>
             </div>
@@ -250,7 +250,7 @@ CLOSING:
                                 <p
                                     className="text-xs mt-1 opacity-70"
                                     style={{
-                                        color: message.role === 'user' ? 'white' : theme.textPrimaryMuted
+                                        color: message.role === 'user' ? 'white' : theme.textMuted
                                     }}
                                 >
                                     {message.timestamp.toLocaleTimeString()}
@@ -268,7 +268,7 @@ CLOSING:
                                 }}
                             >
                                 <Loader2 className="animate-spin" size={16} style={{ color: theme.accentPrimary }} />
-                                <span style={{ color: theme.textPrimaryMuted }}>Maya is typing...</span>
+                                <span style={{ color: theme.textMuted }}>Maya is typing...</span>
                             </div>
                         </div>
                     )}

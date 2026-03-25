@@ -9,12 +9,20 @@
  */
 
 import { loadStripe } from '@stripe/stripe-js';
+import { supabase } from './supabaseClient';
+
+async function getAuthHeaders() {
+    const { data: { session } } = await supabase.auth.getSession();
+    return session?.access_token
+        ? { 'Authorization': `Bearer ${session.access_token}` }
+        : {};
+}
 
 // Initialize Stripe
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
 
 // API endpoint for Stripe operations (backend)
-const STRIPE_API_URL = import.meta.env.VITE_API_URL || 'https://mayadental.onrender.com';
+const STRIPE_API_URL = import.meta.env.VITE_API_URL || 'https://healix.onrender.com';
 
 // Product/Price configuration - These should match your Stripe Dashboard
 export const STRIPE_PRODUCTS = {
@@ -80,9 +88,10 @@ export async function createSubscriptionCheckout(userId, tierId, email) {
     }
 
     try {
+        const authHeaders = await getAuthHeaders();
         const response = await fetch(`${STRIPE_API_URL}/api/stripe/create-checkout-session`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
             body: JSON.stringify({
                 userId,
                 email,
@@ -121,9 +130,10 @@ export async function createCreditPackCheckout(userId, packId, email) {
     }
 
     try {
+        const authHeaders = await getAuthHeaders();
         const response = await fetch(`${STRIPE_API_URL}/api/stripe/create-checkout-session`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
             body: JSON.stringify({
                 userId,
                 email,
@@ -172,9 +182,10 @@ export function redirectToCheckoutUrl(url) {
  */
 export async function createCustomerPortalSession(userId) {
     try {
+        const authHeaders = await getAuthHeaders();
         const response = await fetch(`${STRIPE_API_URL}/api/stripe/create-portal-session`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
             body: JSON.stringify({
                 userId,
                 returnUrl: `${window.location.origin}/billing`
@@ -198,7 +209,10 @@ export async function createCustomerPortalSession(userId) {
  */
 export async function verifyCheckoutSession(sessionId) {
     try {
-        const response = await fetch(`${STRIPE_API_URL}/api/stripe/verify-session/${sessionId}`);
+        const authHeaders = await getAuthHeaders();
+        const response = await fetch(`${STRIPE_API_URL}/api/stripe/verify-session/${sessionId}`, {
+            headers: authHeaders,
+        });
 
         if (!response.ok) {
             throw new Error('Failed to verify session');

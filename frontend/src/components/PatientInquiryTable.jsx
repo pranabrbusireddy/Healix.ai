@@ -1,21 +1,26 @@
 import { useState, useEffect } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { getInquiriesByClinic, updateInquiryStatus } from '../services/inquiryService';
-import { Search, Filter, ChevronDown, Mail, Phone, Clock, CheckCircle, XCircle } from 'lucide-react';
+import { Search, Filter, ChevronDown, Mail, Phone, Clock, CheckCircle, XCircle, Eye, Download } from 'lucide-react';
+import { arrayToCSV, downloadCSV } from '../utils/csvExport';
+import InquiryDetailModal from './InquiryDetailModal';
 
 /**
  * Patient Inquiry Table Component
  * Displays and manages patient inquiries with filtering and status updates
  */
-export default function PatientInquiryTable({ clinicId }) {
+export default function PatientInquiryTable({ clinicId, orgId, specialtyKey }) {
     const { theme } = useTheme();
 
     const [inquiries, setInquiries] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [sortBy, setSortBy] = useState('createdAt');
     const [sortOrder, setSortOrder] = useState('desc');
+    const [selectedInquiry, setSelectedInquiry] = useState(null);
+    const [isModalOpen, setIsModalOpen] = useState(false);
 
     // Load inquiries
     useEffect(() => {
@@ -24,6 +29,7 @@ export default function PatientInquiryTable({ clinicId }) {
 
     const loadInquiries = async () => {
         setLoading(true);
+        setError(null);
         try {
             const options = {
                 status: statusFilter === 'all' ? null : statusFilter,
@@ -36,6 +42,7 @@ export default function PatientInquiryTable({ clinicId }) {
             setInquiries(data);
         } catch (error) {
             console.error('Error loading inquiries:', error);
+            setError(error.message || 'Failed to load inquiries');
         } finally {
             setLoading(false);
         }
@@ -52,16 +59,26 @@ export default function PatientInquiryTable({ clinicId }) {
         }
     };
 
-    // Filter inquiries by search term
+    // Handle row click to open detail modal
+    const handleRowClick = (inquiry) => {
+        setSelectedInquiry(inquiry);
+        setIsModalOpen(true);
+    };
+
+    // Filter inquiries by search term (including transcript text)
     const filteredInquiries = inquiries.filter(inquiry => {
         if (!searchTerm) return true;
 
         const search = searchTerm.toLowerCase();
+        const transcriptText = Array.isArray(inquiry.transcript)
+            ? inquiry.transcript.map(t => t.text || '').join(' ').toLowerCase()
+            : '';
         return (
             inquiry.firstName?.toLowerCase().includes(search) ||
             inquiry.lastName?.toLowerCase().includes(search) ||
             inquiry.email?.toLowerCase().includes(search) ||
-            inquiry.phoneNumber?.includes(searchTerm)
+            inquiry.phoneNumber?.includes(searchTerm) ||
+            transcriptText.includes(search)
         );
     });
 
@@ -92,11 +109,32 @@ export default function PatientInquiryTable({ clinicId }) {
     const formatDate = (timestamp) => {
         if (!timestamp) return 'N/A';
         try {
-            const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+            const date = new Date(timestamp);
+            if (isNaN(date.getTime())) return 'N/A';
             return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
         } catch {
             return 'N/A';
         }
+    };
+
+    const handleExportCSV = () => {
+        const columns = [
+            { key: 'createdAt', label: 'Date/Time' },
+            { key: 'firstName', label: 'First Name' },
+            { key: 'lastName', label: 'Last Name' },
+            { key: 'email', label: 'Email' },
+            { key: 'phoneNumber', label: 'Phone Number' },
+            { key: 'insuranceProvider', label: 'Insurance Provider' },
+            { key: 'reasonForVisit', label: 'Reason for Visit' },
+            { key: 'preferredLanguage', label: 'Language' },
+            { key: 'callSource', label: 'Call Source' },
+            { key: 'callDuration', label: 'Call Duration (s)' },
+            { key: 'status', label: 'Status' },
+            { key: 'emailSent', label: 'Email Sent' },
+        ];
+        const csv = arrayToCSV(filteredInquiries, columns);
+        const date = new Date().toISOString().slice(0, 10);
+        downloadCSV(csv, `patient_inquiries_${date}.csv`);
     };
 
     return (
@@ -108,7 +146,7 @@ export default function PatientInquiryTable({ clinicId }) {
                     <Search
                         className="absolute left-3 top-1/2 transform -translate-y-1/2"
                         size={20}
-                        style={{ color: theme.textPrimaryMuted }}
+                        style={{ color: theme.textMuted }}
                     />
                     <input
                         type="text"
@@ -126,7 +164,7 @@ export default function PatientInquiryTable({ clinicId }) {
 
                 {/* Status Filter */}
                 <div className="flex items-center gap-2">
-                    <Filter size={20} style={{ color: theme.textPrimaryMuted }} />
+                    <Filter size={20} style={{ color: theme.textMuted }} />
                     <select
                         value={statusFilter}
                         onChange={(e) => setStatusFilter(e.target.value)}
@@ -145,21 +183,36 @@ export default function PatientInquiryTable({ clinicId }) {
                     </select>
                 </div>
 
-                {/* Refresh Button */}
-                <button
-                    onClick={loadInquiries}
-                    className="px-4 py-2 rounded-lg font-medium transition-all duration-300 hover:shadow-lg"
-                    style={{
-                        background: theme.accentPrimary,
-                        color: 'white'
-                    }}
-                >
-                    Refresh
-                </button>
+                {/* Actions */}
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={handleExportCSV}
+                        disabled={filteredInquiries.length === 0}
+                        className="px-4 py-2 rounded-lg font-medium transition-all duration-300 hover:shadow-lg flex items-center gap-2"
+                        style={{
+                            background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.05)',
+                            color: theme.textPrimary,
+                            opacity: filteredInquiries.length === 0 ? 0.5 : 1,
+                        }}
+                    >
+                        <Download size={16} />
+                        Export CSV
+                    </button>
+                    <button
+                        onClick={loadInquiries}
+                        className="px-4 py-2 rounded-lg font-medium transition-all duration-300 hover:shadow-lg"
+                        style={{
+                            background: theme.accentPrimary,
+                            color: 'white'
+                        }}
+                    >
+                        Refresh
+                    </button>
+                </div>
             </div>
 
             {/* Results Count */}
-            <div style={{ color: theme.textPrimaryMuted }}>
+            <div style={{ color: theme.textMuted }}>
                 Showing {filteredInquiries.length} of {inquiries.length} inquiries
             </div>
 
@@ -171,12 +224,22 @@ export default function PatientInquiryTable({ clinicId }) {
                     border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`
                 }}
             >
-                {loading ? (
-                    <div className="p-8 text-center" style={{ color: theme.textPrimaryMuted }}>
+                {error ? (
+                    <div className="p-8 text-center">
+                        <p style={{ color: '#dc2626', marginBottom: '0.5rem' }}>Error: {error}</p>
+                        <button
+                            onClick={loadInquiries}
+                            style={{ color: theme.accentPrimary, cursor: 'pointer', background: 'none', border: 'none', textDecoration: 'underline' }}
+                        >
+                            Retry
+                        </button>
+                    </div>
+                ) : loading ? (
+                    <div className="p-8 text-center" style={{ color: theme.textMuted }}>
                         Loading inquiries...
                     </div>
                 ) : filteredInquiries.length === 0 ? (
-                    <div className="p-8 text-center" style={{ color: theme.textPrimaryMuted }}>
+                    <div className="p-8 text-center" style={{ color: theme.textMuted }}>
                         No inquiries found
                     </div>
                 ) : (
@@ -189,26 +252,29 @@ export default function PatientInquiryTable({ clinicId }) {
                                 }}
                             >
                                 <tr>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>
+                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>
                                         DATE/TIME
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>
+                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>
                                         PATIENT
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>
+                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>
                                         CONTACT
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>
+                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>
                                         INSURANCE
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>
+                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>
                                         REASON
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>
+                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>
                                         STATUS
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textPrimaryMuted }}>
+                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>
                                         ACTIONS
+                                    </th>
+                                    <th className="px-4 py-3 text-center text-xs font-medium" style={{ color: theme.textMuted }}>
+                                        VIEW
                                     </th>
                                 </tr>
                             </thead>
@@ -219,11 +285,13 @@ export default function PatientInquiryTable({ clinicId }) {
                                         style={{
                                             borderBottom: index < filteredInquiries.length - 1
                                                 ? `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)'}`
-                                                : 'none'
+                                                : 'none',
+                                            cursor: 'pointer',
                                         }}
+                                        onClick={() => handleRowClick(inquiry)}
                                         className="hover:bg-opacity-50 transition-colors"
                                     >
-                                        <td className="px-4 py-3 text-sm" style={{ color: theme.textPrimaryMuted }}>
+                                        <td className="px-4 py-3 text-sm" style={{ color: theme.textMuted }}>
                                             {formatDate(inquiry.createdAt)}
                                         </td>
                                         <td className="px-4 py-3">
@@ -233,7 +301,7 @@ export default function PatientInquiryTable({ clinicId }) {
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                                             <div className="space-y-1">
                                                 <div className="flex items-center gap-2 text-sm" style={{ color: theme.textPrimary }}>
                                                     <Phone size={14} />
@@ -260,7 +328,7 @@ export default function PatientInquiryTable({ clinicId }) {
                                         <td className="px-4 py-3">
                                             <StatusBadge status={inquiry.status} />
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                                             <select
                                                 value={inquiry.status}
                                                 onChange={(e) => handleStatusUpdate(inquiry.id, e.target.value)}
@@ -277,6 +345,9 @@ export default function PatientInquiryTable({ clinicId }) {
                                                 <option value="cancelled">Cancelled</option>
                                             </select>
                                         </td>
+                                        <td className="px-4 py-3 text-center">
+                                            <Eye size={16} style={{ color: theme.accentPrimary, display: 'inline' }} />
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -284,6 +355,22 @@ export default function PatientInquiryTable({ clinicId }) {
                     </div>
                 )}
             </div>
+
+            {/* Detail Modal */}
+            {selectedInquiry && (
+                <InquiryDetailModal
+                    inquiry={selectedInquiry}
+                    isOpen={isModalOpen}
+                    onClose={() => {
+                        setIsModalOpen(false);
+                        setSelectedInquiry(null);
+                    }}
+                    theme={theme}
+                    locationId={clinicId}
+                    orgId={orgId}
+                    specialtyKey={specialtyKey}
+                />
+            )}
         </div>
     );
 }

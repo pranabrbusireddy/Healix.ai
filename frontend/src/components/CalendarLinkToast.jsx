@@ -21,7 +21,7 @@ export default function CalendarLinkToast({ link, onClose, theme }) {
       <button
         onClick={onClose}
         className="absolute top-3 right-3 p-1 rounded-lg transition-all duration-200 hover:scale-110 active:scale-95"
-        style={{ color: theme.textPrimaryMuted, backgroundColor: `${theme.textPrimary}05` }}
+        style={{ color: theme.textMuted, backgroundColor: `${theme.textPrimary}05` }}
       >
         <X className="w-4 h-4" />
       </button>
@@ -47,7 +47,7 @@ export default function CalendarLinkToast({ link, onClose, theme }) {
 
         <div className="flex-1 pr-4">
           <p className="font-semibold mb-1" style={{ color: theme.textPrimary }}>Appointment Scheduled!</p>
-          <p className="text-sm mb-4" style={{ color: theme.textPrimarySecondary }}>Add this event to your Google Calendar</p>
+          <p className="text-sm mb-4" style={{ color: theme.textSecondary }}>Add this event to your Google Calendar</p>
 
           <div className="flex gap-2">
             <a
@@ -57,7 +57,7 @@ export default function CalendarLinkToast({ link, onClose, theme }) {
               className="flex-1 px-4 py-2.5 font-medium rounded-xl text-sm text-center transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
               style={{
                 backgroundColor: theme.accentPrimary,
-                color: theme.textPrimaryInverse,
+                color: theme.textInverse,
                 boxShadow: `0 4px 12px ${theme.accentPrimary}40`
               }}
             >
@@ -68,7 +68,7 @@ export default function CalendarLinkToast({ link, onClose, theme }) {
               className="px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-300 hover:scale-105 active:scale-95"
               style={{
                 backgroundColor: `${theme.textPrimary}08`,
-                color: theme.textPrimarySecondary
+                color: theme.textSecondary
               }}
             >
               Dismiss
