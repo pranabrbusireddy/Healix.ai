@@ -52,7 +52,7 @@ class SupabaseService:
         state: str = "",
         num_locations: int = 1,
     ) -> Dict[str, Any]:
-        """Create a new organization (dental practice)."""
+        """Create a new organization (clinic/practice)."""
         if not self.client:
             raise RuntimeError("Supabase client not initialised")
 
@@ -120,6 +120,74 @@ class SupabaseService:
         )
         return result.data or []
 
+    async def update_clinic_location(
+        self,
+        location_id: str,
+        org_id: str,
+        updates: dict,
+    ) -> Dict[str, Any]:
+        """Update a clinic location's settings."""
+        if not self.client:
+            raise RuntimeError("Supabase client not initialised")
+
+        # Whitelist columns that can be updated
+        allowed = {
+            "name", "address", "phone", "pincode", "notification_email",
+            "business_hours", "whatsapp_number", "timezone", "specialty_key",
+            "ring_delay_seconds",
+        }
+        filtered = {k: v for k, v in updates.items() if k in allowed}
+        if not filtered:
+            raise ValueError("No valid fields to update")
+
+        filtered["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+        result = (
+            self.client.table("clinic_locations")
+            .update(filtered)
+            .eq("id", location_id)
+            .eq("org_id", org_id)
+            .execute()
+        )
+
+        if not result.data:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=404, detail="Location not found")
+
+        logger.info(f"Updated location {location_id} with fields: {list(filtered.keys())}")
+        return result.data[0]
+
+    async def deactivate_clinic_location(self, location_id: str, org_id: str) -> bool:
+        """Soft-delete a location (set is_active = false).
+        Prevents deactivating the last active location in the org."""
+        if not self.client:
+            raise RuntimeError("Supabase client not initialised")
+
+        # Count active locations for this org
+        count_result = (
+            self.client.table("clinic_locations")
+            .select("id", count="exact")
+            .eq("org_id", org_id)
+            .eq("is_active", True)
+            .execute()
+        )
+        active_count = count_result.count or 0
+
+        if active_count <= 1:
+            from fastapi import HTTPException
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot deactivate the last active location. Every organization must have at least one active location.",
+            )
+
+        self.client.table("clinic_locations").update({
+            "is_active": False,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }).eq("id", location_id).eq("org_id", org_id).execute()
+
+        logger.info(f"Deactivated location {location_id} in org {org_id}")
+        return True
+
     # ------------------------------------------------------------------ #
     # Patient Inquiries
     # ------------------------------------------------------------------ #
@@ -133,6 +201,7 @@ class SupabaseService:
         call_source: str = "twilio_voice",
         transcript: Optional[list] = None,
         preferred_language: str = "en",
+        recording_url: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Insert a new patient inquiry row."""
         if not self.client:
@@ -153,6 +222,7 @@ class SupabaseService:
             "call_source": call_source,
             "call_id": call_sid,
             "transcript": transcript,
+            "recording_url": recording_url,
             "email_sent": False,
             "is_test": False,
             "created_at": now,
@@ -160,7 +230,8 @@ class SupabaseService:
         }
 
         result = self.client.table("patient_inquiries").insert(row).execute()
-        logger.info(f"[{location_id}] Saved patient inquiry for {row['first_name']}")
+        inquiry_id = result.data[0].get("id", "N/A") if result.data else "N/A"
+        logger.info(f"[{location_id}] Saved patient inquiry {inquiry_id}")
         return result.data[0] if result.data else row
 
     # ------------------------------------------------------------------ #
@@ -179,6 +250,7 @@ class SupabaseService:
         transcript: Optional[list] = None,
         patient_data_collected: bool = False,
         preferred_language: str = "en",
+        recording_url: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Insert a call log row."""
         if not self.client:
@@ -196,12 +268,27 @@ class SupabaseService:
             "preferred_language": preferred_language,
             "patient_data_collected": patient_data_collected,
             "transcript": transcript,
+            "recording_url": recording_url,
             "created_at": now,
         }
 
         result = self.client.table("call_logs").insert(row).execute()
         logger.info(f"[{location_id}] Saved call log {call_sid}")
         return result.data[0] if result.data else row
+
+    async def update_call_quality_score(
+        self, call_log_id: str, quality_score: dict
+    ) -> None:
+        """Update a call log row with the AI-generated quality score."""
+        if not self.client:
+            return
+        try:
+            self.client.table("call_logs").update(
+                {"quality_score": quality_score}
+            ).eq("id", call_log_id).execute()
+            logger.info(f"Updated quality score for call log {call_log_id}")
+        except Exception as e:
+            logger.error(f"Failed to update quality score for {call_log_id}: {e}")
 
     # ------------------------------------------------------------------ #
     # Email Log
@@ -250,14 +337,17 @@ class SupabaseService:
         except Exception as e:
             logger.error(f"Failed to mark inquiry {inquiry_id} email_sent: {e}")
 
-    async def update_call_status(self, call_sid: str, status: str, duration: int = 0) -> None:
+    async def update_call_status(
+        self, call_sid: str, status: str, duration: int = 0, recording_url: Optional[str] = None
+    ) -> None:
         """Update call log status from Twilio status callback."""
         if not self.client:
             return
         try:
-            self.client.table("call_logs").update(
-                {"status": status, "duration": duration}
-            ).eq("call_sid", call_sid).execute()
+            update_data = {"status": status, "duration": duration}
+            if recording_url:
+                update_data["recording_url"] = recording_url
+            self.client.table("call_logs").update(update_data).eq("call_sid", call_sid).execute()
         except Exception as e:
             logger.error(f"Failed to update call {call_sid}: {e}")
 

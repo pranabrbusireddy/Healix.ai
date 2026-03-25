@@ -199,7 +199,7 @@ async def register_clinic(request: Request, body: RegisterRequest):
             "location_ids": [location_id],
             "permissions": ORG_OWNER_PERMISSIONS,
             "active": True,
-            "email_verified": False,
+            "email_verified": os.getenv("EMAIL_VERIFICATION_ENABLED", "false").lower() != "true",
             "created_at": now,
             "updated_at": now,
         }
@@ -241,7 +241,7 @@ async def register_clinic(request: Request, body: RegisterRequest):
             "orgSlug": slug,
             "locationId": location_id,
             "status": "pending_setup",
-            "needsVerification": True,
+            "needsVerification": os.getenv("EMAIL_VERIFICATION_ENABLED", "false").lower() == "true",
             "email": body.email,
         }
 

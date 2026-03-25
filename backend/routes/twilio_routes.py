@@ -12,14 +12,15 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Request, HTTPException
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, Request, HTTPException
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from twilio.request_validator import RequestValidator
 
+from middleware.auth import require_authenticated
 from services.twilio_service import get_twilio_service
 from services.email_service import get_email_service
 from services.voice_config_service import get_voice_config_service
-from services.gemini_live_bridge import GeminiLiveBridge
+from services.gemini_live_bridge import GeminiLiveBridge, score_call_quality
 from services.supabase_service import get_supabase_service
 from config.clinic_config import get_location, get_location_by_agent_key, get_location_by_twilio_number
 
@@ -33,10 +34,10 @@ router = APIRouter(prefix="/twilio", tags=["twilio"])
 def _validate_twilio_signature(request: Request, form_params: dict) -> bool:
     auth_token = os.getenv("TWILIO_AUTH_TOKEN")
     if not auth_token:
-        logger.warning("TWILIO_AUTH_TOKEN not set — skipping signature validation")
-        return True
+        logger.error("TWILIO_AUTH_TOKEN not set — rejecting request")
+        return False
 
-    enforce = os.getenv("TWILIO_VALIDATE_SIGNATURES", "false").lower() == "true"
+    enforce = os.getenv("TWILIO_VALIDATE_SIGNATURES", "true").lower() == "true"
     if not enforce:
         logger.debug("Signature validation disabled (TWILIO_VALIDATE_SIGNATURES != true)")
         return True
@@ -92,7 +93,8 @@ async def handle_incoming_call(location_id: str, request: Request):
 
         call_sid = form_params.get("CallSid", "unknown")
         from_number = form_params.get("From", "unknown")
-        logger.info(f"Incoming call {call_sid} from {from_number} → {location.display_name}")
+        masked_number = from_number[:4] + "***" + from_number[-4:] if len(from_number) > 8 else "***"
+        logger.info(f"Incoming call {call_sid} from {masked_number} → {location.display_name}")
 
         public_url = os.getenv("PUBLIC_URL", "").rstrip("/")
         if public_url:
@@ -257,6 +259,7 @@ async def voice_stream_handler(websocket: WebSocket, location_id: str):
             location_id=location_id,
             clinic_name=location.org_name,
             location_name=location.name,
+            org_id=location.org_id,
         )
 
         # Create and connect the Gemini bridge
@@ -264,6 +267,7 @@ async def voice_stream_handler(websocket: WebSocket, location_id: str):
             clinic_id=location_id,
             system_instruction=voice_config["systemInstruction"],
             voice_name=voice_config.get("voiceName", "Kore"),
+            extraction_prompt_template=voice_config.get("extractionPromptTemplate"),
         )
         await bridge.connect()
         await bridge.start_receiving(send_audio_to_twilio)
@@ -286,6 +290,18 @@ async def voice_stream_handler(websocket: WebSocket, location_id: str):
                     f"[{location_id}] Stream started — "
                     f"streamSid={stream_sid} callSid={call_sid}"
                 )
+
+                # Start call recording (run in thread to avoid blocking event loop)
+                if call_sid:
+                    try:
+                        twilio_svc = get_twilio_service()
+                        rec_result = await asyncio.to_thread(twilio_svc.start_call_recording, call_sid)
+                        if rec_result.get("success"):
+                            logger.info(f"[{location_id}] Recording started: {rec_result.get('recording_sid')}")
+                        else:
+                            logger.warning(f"[{location_id}] Recording failed: {rec_result.get('error')}")
+                    except Exception as rec_err:
+                        logger.warning(f"[{location_id}] Could not start recording: {rec_err}")
                 if early_audio_buffer:
                     logger.info(f"[{location_id}] Flushing {len(early_audio_buffer)} buffered audio packets")
                     for buffered in early_audio_buffer:
@@ -321,6 +337,24 @@ async def voice_stream_handler(websocket: WebSocket, location_id: str):
         if bridge:
             await bridge.close()
 
+            # --- Post-call: fetch recording URL with retry ---
+            recording_url = None
+            if call_sid:
+                twilio_svc = get_twilio_service()
+                for attempt in range(3):
+                    wait_time = 1 * (2 ** attempt)  # 1s, 2s, 4s
+                    await asyncio.sleep(wait_time)
+                    try:
+                        rec_info = await asyncio.to_thread(twilio_svc.get_call_recording_url, call_sid)
+                        if rec_info.get("success"):
+                            recording_url = rec_info["recording_url"]
+                            logger.info(f"[{location_id}] Recording URL (attempt {attempt+1}): {recording_url}")
+                            break
+                        else:
+                            logger.info(f"[{location_id}] No recording yet (attempt {attempt+1}): {rec_info.get('error')}")
+                    except Exception as rec_err:
+                        logger.warning(f"[{location_id}] Recording fetch error (attempt {attempt+1}): {rec_err}")
+
             # --- Post-call: extract patient data from transcript ---
             if bridge.transcript:
                 logger.info(
@@ -339,6 +373,7 @@ async def voice_stream_handler(websocket: WebSocket, location_id: str):
 
                         # Save to database
                         inquiry = {}
+                        inquiry_saved = False
                         if db and db.client:
                             try:
                                 inquiry = await db.save_patient_inquiry(
@@ -349,7 +384,9 @@ async def voice_stream_handler(websocket: WebSocket, location_id: str):
                                     call_source="twilio_voice",
                                     transcript=bridge.transcript,
                                     preferred_language=preferred_language,
+                                    recording_url=recording_url,
                                 )
+                                inquiry_saved = True
                                 logger.info(
                                     f"[{location_id}] Inquiry saved: {inquiry.get('id', 'N/A')}"
                                 )
@@ -360,8 +397,8 @@ async def voice_stream_handler(websocket: WebSocket, location_id: str):
                                 f"[{location_id}] DB unavailable — patient data not persisted"
                             )
 
-                        # Send email notification
-                        if location.notification_email:
+                        # Send email notification only if inquiry was saved
+                        if location.notification_email and inquiry_saved:
                             try:
                                 email_result = email_service.send_patient_inquiry_notification(
                                     clinic_name=location.display_name,
@@ -374,12 +411,13 @@ async def voice_stream_handler(websocket: WebSocket, location_id: str):
                                         "callSid": call_sid,
                                         "preferredLanguage": preferred_language,
                                     },
+                                    assistant_title=voice_config.get("emailAssistantTitle"),
                                 )
                                 if email_result.get("success"):
                                     logger.info(
                                         f"[{location_id}] Email sent to {location.notification_email}"
                                     )
-                                    if db and db.client and inquiry.get("id"):
+                                    if inquiry.get("id"):
                                         await db.mark_email_sent(inquiry["id"])
                                         await db.log_email_sent(
                                             org_id=location.org_id,
@@ -394,7 +432,7 @@ async def voice_stream_handler(websocket: WebSocket, location_id: str):
                                     )
                             except Exception as e:
                                 logger.error(f"[{location_id}] Email error: {e}", exc_info=True)
-                        else:
+                        elif not location.notification_email:
                             logger.warning(f"[{location_id}] No notification email configured")
                     else:
                         logger.info(f"[{location_id}] No patient data found in transcript")
@@ -405,10 +443,11 @@ async def voice_stream_handler(websocket: WebSocket, location_id: str):
             else:
                 logger.info(f"[{location_id}] No transcript to extract from")
 
-            # Save call log
+            # Save call log (quality_score filled asynchronously)
+            call_log_row = None
             if call_sid and db and db.client:
                 try:
-                    await db.save_call_log(
+                    call_log_row = await db.save_call_log(
                         org_id=location.org_id,
                         location_id=location_id,
                         call_sid=call_sid,
@@ -419,9 +458,31 @@ async def voice_stream_handler(websocket: WebSocket, location_id: str):
                         transcript=bridge.transcript,
                         patient_data_collected=bridge.has_patient_data,
                         preferred_language=patient_data.get("preferredLanguage", "en") if bridge.has_patient_data else "en",
+                        recording_url=recording_url,
                     )
                 except Exception as e:
                     logger.error(f"[{location_id}] Failed to save call log: {e}")
+
+            # Background task: score call quality and update the saved row
+            if bridge.transcript and call_log_row and db and db.client:
+                call_log_id = call_log_row.get("id")
+                transcript_copy = list(bridge.transcript)
+
+                async def _background_quality_score():
+                    try:
+                        score = await score_call_quality(
+                            transcript_copy,
+                            os.getenv("GEMINI_API_KEY", ""),
+                        )
+                        if score and call_log_id:
+                            await db.update_call_quality_score(call_log_id, score)
+                            logger.info(f"[{location_id}] Quality score saved for call log {call_log_id}")
+                    except Exception as qs_err:
+                        logger.warning(f"[{location_id}] Background quality scoring failed: {qs_err}")
+
+                _qs_task = asyncio.create_task(_background_quality_score())
+                _qs_task.add_done_callback(lambda t: t.exception()
+                    if not t.cancelled() and t.exception() else None)
 
         try:
             await websocket.close()
@@ -452,12 +513,17 @@ async def call_status_callback(request: Request):
         call_status = form_params.get("CallStatus", "")
         call_duration = int(form_params.get("CallDuration", "0"))
 
-        logger.info(f"Status callback: {call_sid} -> {call_status} ({call_duration}s)")
+        # Capture recording URL if Twilio sends it
+        recording_url = form_params.get("RecordingUrl", "")
+        if recording_url:
+            recording_url = f"https:{recording_url}.mp3" if recording_url.startswith("//") else recording_url
+
+        logger.info(f"Status callback: {call_sid} -> {call_status} ({call_duration}s) recording={'yes' if recording_url else 'no'}")
 
         try:
             db = get_supabase_service()
             if db and db.client:
-                await db.update_call_status(call_sid, call_status, call_duration)
+                await db.update_call_status(call_sid, call_status, call_duration, recording_url=recording_url or None)
         except Exception as db_err:
             logger.warning(f"Could not update call status in DB: {db_err}")
 
@@ -488,7 +554,8 @@ async def handle_incoming_sms(request: Request):
         body = form_params.get("Body", "")
         to_number = form_params.get("To", "")
 
-        logger.info(f"Incoming SMS from {from_number}: {body[:80]}")
+        masked_sms = from_number[:4] + "***" + from_number[-4:] if len(from_number) > 8 else "***"
+        logger.info(f"Incoming SMS from {masked_sms} (body length: {len(body)})")
 
         location = get_location_by_twilio_number(to_number)
         if location:
@@ -514,17 +581,88 @@ async def handle_incoming_sms(request: Request):
 
 
 # ---------------------------------------------------------------------------
+# GET /api/twilio/recording/{call_sid}  — Proxy Twilio recording audio
+# ---------------------------------------------------------------------------
+
+@router.get("/recording/{call_sid}")
+async def get_recording(call_sid: str, user: dict = Depends(require_authenticated)):
+    """
+    Proxy endpoint for Twilio call recordings.
+    Twilio recordings require HTTP Basic auth — this endpoint handles
+    authentication and streams the MP3 to the browser.
+    Requires authentication; non-admin users can only access their own org's recordings.
+    """
+    import re
+    import httpx
+
+    # Validate call_sid format (Twilio SIDs are CA + 32 hex chars)
+    if not re.match(r'^CA[a-f0-9]{32}$', call_sid):
+        raise HTTPException(status_code=400, detail="Invalid call SID format")
+
+    # First try to get recording URL from DB
+    recording_url = None
+    try:
+        db = get_supabase_service()
+        if db and db.client:
+            result = db.client.table("call_logs").select("recording_url, org_id").eq("call_sid", call_sid).execute()
+            if result.data and result.data[0]:
+                # Verify org access for non-admin users
+                call_org_id = result.data[0].get("org_id")
+                if user.get("role") != "platform_admin" and str(user.get("org_id")) != str(call_org_id):
+                    raise HTTPException(status_code=403, detail="Access denied to this recording")
+                recording_url = result.data[0].get("recording_url")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning(f"Could not look up recording from DB: {e}")
+
+    # Fallback: fetch from Twilio API
+    if not recording_url:
+        twilio_svc = get_twilio_service()
+        rec_info = await asyncio.to_thread(twilio_svc.get_call_recording_url, call_sid)
+        if not rec_info.get("success"):
+            raise HTTPException(status_code=404, detail="No recording found for this call")
+        recording_url = rec_info["recording_url"]
+
+    # Validate recording URL points to Twilio (prevent SSRF)
+    from urllib.parse import urlparse
+    parsed = urlparse(recording_url)
+    if not parsed.hostname or not parsed.hostname.endswith(".twilio.com"):
+        logger.warning(f"Blocked non-Twilio recording URL: {parsed.hostname}")
+        raise HTTPException(status_code=400, detail="Invalid recording URL")
+
+    # Fetch the recording from Twilio with auth
+    account_sid = os.getenv("TWILIO_ACCOUNT_SID", "")
+    auth_token = os.getenv("TWILIO_AUTH_TOKEN", "")
+
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            recording_url,
+            auth=(account_sid, auth_token),
+            follow_redirects=False,
+        )
+
+        if response.status_code != 200:
+            raise HTTPException(status_code=502, detail="Failed to fetch recording from Twilio")
+
+        return StreamingResponse(
+            iter([response.content]),
+            media_type="audio/mpeg",
+            headers={
+                "Content-Disposition": f'attachment; filename="recording_{call_sid}.mp3"',
+                "Content-Length": str(len(response.content)),
+            },
+        )
+
+
+# ---------------------------------------------------------------------------
 # GET /api/twilio/health  — Quick health check for Twilio integration
 # ---------------------------------------------------------------------------
 
 @router.get("/health")
 async def twilio_health():
-    """Return the status of Twilio configuration."""
-    from config.clinic_config import check_environment
-
+    """Return simple Twilio integration health status."""
     return {
         "twilio_configured": bool(os.getenv("TWILIO_ACCOUNT_SID")),
         "sendgrid_configured": bool(os.getenv("SENDGRID_API_KEY")),
-        "public_url": os.getenv("PUBLIC_URL", "(not set)"),
-        "env_vars": check_environment(),
     }

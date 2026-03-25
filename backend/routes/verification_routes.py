@@ -196,6 +196,9 @@ async def resend_otp(request: Request, body: ResendOTPRequest):
 @router.post("/status")
 async def check_verification_status(body: CheckVerificationRequest):
     """Check if an email address has been verified."""
+    if not _verification_enabled():
+        return {"verified": True}
+
     db = get_supabase_service()
     if not db or not db.client:
         raise HTTPException(status_code=503, detail="Database unavailable")

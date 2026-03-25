@@ -8,10 +8,16 @@ FastAPI router for Stripe-related endpoints:
 - Session verification
 """
 
-from fastapi import APIRouter, HTTPException, Request, Header
-from pydantic import BaseModel
-from typing import Optional
+import logging
 import os
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Header
+from pydantic import BaseModel
+
+from middleware.auth import require_authenticated
+
+logger = logging.getLogger(__name__)
 
 # Import stripe service
 try:
@@ -34,6 +40,22 @@ except ImportError:
     )
 
 router = APIRouter(prefix="/api/stripe", tags=["stripe"])
+
+# Allowed domains for Stripe redirect URLs
+_ALLOWED_REDIRECT_DOMAINS = {
+    "healix.ai", "www.healix.ai",
+    "healix.vercel.app", "healixdental.vercel.app",
+    "localhost", "127.0.0.1",
+}
+
+
+def _validate_redirect_url(url: str, field_name: str) -> None:
+    """Ensure redirect URLs point to an allowed domain."""
+    from urllib.parse import urlparse
+    parsed = urlparse(url)
+    host = parsed.hostname or ""
+    if host not in _ALLOWED_REDIRECT_DOMAINS:
+        raise HTTPException(status_code=400, detail=f"Invalid {field_name} domain")
 
 
 class CheckoutSessionRequest(BaseModel):
@@ -58,10 +80,13 @@ class CancelSubscriptionRequest(BaseModel):
 
 
 @router.post("/create-checkout-session")
-async def create_checkout(request: CheckoutSessionRequest):
+async def create_checkout(request: CheckoutSessionRequest, user: dict = Depends(require_authenticated)):
     """
     Create a Stripe Checkout Session for subscription or credit purchase.
     """
+    _validate_redirect_url(request.successUrl, "successUrl")
+    _validate_redirect_url(request.cancelUrl, "cancelUrl")
+
     try:
         result = create_checkout_session(
             user_id=request.userId,
@@ -75,12 +100,12 @@ async def create_checkout(request: CheckoutSessionRequest):
         )
         return result
     except Exception as e:
-        print(f"Checkout session error: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        logger.error(f"Checkout session error: {e}")
+        raise HTTPException(status_code=400, detail="Failed to create checkout session")
 
 
 @router.post("/create-portal-session")
-async def create_portal(request: PortalSessionRequest):
+async def create_portal(request: PortalSessionRequest, user: dict = Depends(require_authenticated)):
     """
     Create a Stripe Customer Portal session for subscription management.
     """
@@ -90,15 +115,15 @@ async def create_portal(request: PortalSessionRequest):
             return_url=request.returnUrl
         )
         return {"url": url}
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Customer not found")
     except Exception as e:
-        print(f"Portal session error: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        logger.error(f"Portal session error: {e}")
+        raise HTTPException(status_code=400, detail="Failed to create portal session")
 
 
 @router.get("/verify-session/{session_id}")
-async def verify_session(session_id: str):
+async def verify_session(session_id: str, user: dict = Depends(require_authenticated)):
     """
     Verify a checkout session was successful.
     """
@@ -106,8 +131,8 @@ async def verify_session(session_id: str):
         result = verify_checkout_session(session_id)
         return result
     except Exception as e:
-        print(f"Session verification error: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        logger.error(f"Session verification error: {e}")
+        raise HTTPException(status_code=400, detail="Failed to verify session")
 
 
 @router.post("/webhook")
@@ -152,7 +177,7 @@ async def stripe_webhook(
                 tier = metadata.get('tier', 'starter')
                 subscription_id = data.get('subscription')
                 customer_id = data.get('customer')
-                print(f"Subscription created for org {org_id}: tier={tier}")
+                logger.info(f"Subscription created for org {org_id}: tier={tier}")
 
                 try:
                     from datetime import datetime, timezone
@@ -165,16 +190,16 @@ async def stripe_webhook(
                         "updated_at": datetime.now(timezone.utc).isoformat(),
                     }).eq("id", org_id).execute()
                 except Exception as e:
-                    print(f"Failed to update org billing: {e}")
+                    logger.error(f"Failed to update org billing: {e}")
 
             elif mode == 'payment':
                 credits = int(metadata.get('credits', 0))
-                print(f"Credit purchase for user {user_id}: credits={credits}")
+                logger.info(f"Credit purchase for user {user_id}: credits={credits}")
 
         elif event_type == 'customer.subscription.updated':
             subscription_id = data.get('subscription_id')
             status = data.get('status')
-            print(f"Subscription {subscription_id} updated: status={status}")
+            logger.info(f"Subscription {subscription_id} updated: status={status}")
 
             if db and db.client and subscription_id:
                 try:
@@ -185,12 +210,12 @@ async def stripe_webhook(
                         "updated_at": datetime.now(timezone.utc).isoformat(),
                     }).eq("stripe_subscription_id", subscription_id).execute()
                 except Exception as e:
-                    print(f"Failed to update subscription status: {e}")
+                    logger.error(f"Failed to update subscription status: {e}")
 
         elif event_type == 'customer.subscription.deleted':
             subscription_id = data.get('subscription_id')
             metadata = data.get('metadata', {})
-            print(f"Subscription {subscription_id} deleted")
+            logger.info(f"Subscription {subscription_id} deleted")
 
             if db and db.client and subscription_id:
                 try:
@@ -202,17 +227,17 @@ async def stripe_webhook(
                         "updated_at": datetime.now(timezone.utc).isoformat(),
                     }).eq("stripe_subscription_id", subscription_id).execute()
                 except Exception as e:
-                    print(f"Failed to handle subscription deletion: {e}")
+                    logger.error(f"Failed to handle subscription deletion: {e}")
 
         elif event_type == 'invoice.paid':
             subscription_id = data.get('subscription')
             amount = data.get('amount_paid')
-            print(f"Invoice paid for subscription {subscription_id}: amount={amount}")
+            logger.info(f"Invoice paid for subscription {subscription_id}: amount={amount}")
 
         elif event_type == 'invoice.payment_failed':
             subscription_id = data.get('subscription')
             attempt_count = data.get('attempt_count')
-            print(f"Payment failed for subscription {subscription_id}: attempt={attempt_count}")
+            logger.warning(f"Payment failed for subscription {subscription_id}: attempt={attempt_count}")
 
             if db and db.client and subscription_id:
                 try:
@@ -222,17 +247,17 @@ async def stripe_webhook(
                         "updated_at": datetime.now(timezone.utc).isoformat(),
                     }).eq("stripe_subscription_id", subscription_id).execute()
                 except Exception as e:
-                    print(f"Failed to mark billing as past_due: {e}")
+                    logger.error(f"Failed to mark billing as past_due: {e}")
 
         return {"received": True, "event_type": event_type}
 
     except ValueError as e:
-        print(f"Webhook error: {e}")
+        logger.error(f"Webhook error: {e}")
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/cancel-subscription")
-async def cancel_sub(request: CancelSubscriptionRequest):
+async def cancel_sub(request: CancelSubscriptionRequest, user: dict = Depends(require_authenticated)):
     """
     Cancel a subscription.
     """
@@ -243,12 +268,12 @@ async def cancel_sub(request: CancelSubscriptionRequest):
         )
         return result
     except Exception as e:
-        print(f"Cancel subscription error: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        logger.error(f"Cancel subscription error: {e}")
+        raise HTTPException(status_code=400, detail="Failed to cancel subscription")
 
 
 @router.get("/subscription/{subscription_id}")
-async def get_sub(subscription_id: str):
+async def get_sub(subscription_id: str, user: dict = Depends(require_authenticated)):
     """
     Get subscription details.
     """
@@ -256,5 +281,5 @@ async def get_sub(subscription_id: str):
         result = get_subscription(subscription_id)
         return result
     except Exception as e:
-        print(f"Get subscription error: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        logger.error(f"Get subscription error: {e}")
+        raise HTTPException(status_code=400, detail="Failed to get subscription")

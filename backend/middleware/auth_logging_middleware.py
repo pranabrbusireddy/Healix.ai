@@ -72,8 +72,8 @@ async def log_auth_event(
     """
     db = _get_supabase()
     if not db:
-        print(f"[AuthLogging] Supabase not available, logging to console")
-        print(f"[AuthLogging] {event_type}: {username} from {request.client.host}")
+        logger.warning(f"[AuthLogging] Supabase not available, logging to console")
+        logger.info(f"[AuthLogging] {event_type}: {username} from {request.client.host}")
         return
 
     try:
@@ -103,10 +103,10 @@ async def log_auth_event(
         # Save to Supabase
         db.table('security_logs').insert(log_entry).execute()
 
-        print(f"[AuthLogging] Logged {event_type} for {username} from {client_host}")
+        logger.info(f"[AuthLogging] Logged {event_type} for {username} from {client_host}")
 
     except Exception as e:
-        print(f"[AuthLogging] Error logging event: {e}")
+        logger.error(f"[AuthLogging] Error logging event: {e}")
         # Don't fail the request if logging fails
 
 

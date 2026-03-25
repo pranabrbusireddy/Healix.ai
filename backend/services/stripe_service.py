@@ -17,7 +17,7 @@ from typing import Optional, Dict, Any
 stripe.api_key = os.getenv('STRIPE_SECRET_KEY')
 
 # Webhook secret for verifying webhook signatures
-WEBHOOK_SECRET = os.getenv('STRIPE_WEBHOOK_SECRET', '')
+WEBHOOK_SECRET = os.getenv('STRIPE_WEBHOOK_SECRET')  # Must be set to verify webhooks
 
 # Product/Price configuration
 # These should match your Stripe Dashboard product/price IDs
@@ -224,6 +224,9 @@ def handle_webhook_event(payload: bytes, sig_header: str) -> Dict[str, Any]:
     Returns:
         Dict with event type and relevant data
     """
+    if not WEBHOOK_SECRET:
+        raise ValueError("STRIPE_WEBHOOK_SECRET not configured — cannot verify webhooks")
+
     try:
         event = stripe.Webhook.construct_event(
             payload, sig_header, WEBHOOK_SECRET

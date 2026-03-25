@@ -32,6 +32,10 @@ class LocationConfig:
         address: Optional[str] = None,
         phone: Optional[str] = None,
         ring_delay_seconds: int = 25,
+        business_hours: Optional[Dict] = None,
+        whatsapp_number: Optional[str] = None,
+        timezone: str = "Asia/Kolkata",
+        specialty_key: Optional[str] = None,
     ):
         self.location_id = location_id
         self.org_id = org_id
@@ -42,6 +46,10 @@ class LocationConfig:
         self.address = address or ""
         self.phone = phone or ""
         self.ring_delay_seconds = ring_delay_seconds
+        self.business_hours = business_hours
+        self.whatsapp_number = whatsapp_number
+        self.timezone = timezone
+        self.specialty_key = specialty_key
 
     @property
     def display_name(self) -> str:
@@ -59,6 +67,10 @@ class LocationConfig:
             'address': self.address,
             'phone': self.phone,
             'ring_delay_seconds': self.ring_delay_seconds,
+            'business_hours': self.business_hours,
+            'whatsapp_number': self.whatsapp_number,
+            'timezone': self.timezone,
+            'specialty_key': self.specialty_key,
         }
 
 
@@ -134,6 +146,10 @@ def get_location(location_id: str) -> Optional[LocationConfig]:
             address=row.get('address') or "",
             phone=row.get('phone') or "",
             ring_delay_seconds=row.get('ring_delay_seconds', 25),
+            business_hours=row.get('business_hours'),
+            whatsapp_number=row.get('whatsapp_number'),
+            timezone=row.get('timezone') or "Asia/Kolkata",
+            specialty_key=row.get('specialty_key'),
         )
     except Exception as e:
         logger.error(f"[LocationConfig] Failed to load location {location_id}: {e}")
@@ -175,6 +191,10 @@ def get_location_by_twilio_number(twilio_number: str) -> Optional[LocationConfig
             address=row.get('address') or "",
             phone=row.get('phone') or "",
             ring_delay_seconds=row.get('ring_delay_seconds', 25),
+            business_hours=row.get('business_hours'),
+            whatsapp_number=row.get('whatsapp_number'),
+            timezone=row.get('timezone') or "Asia/Kolkata",
+            specialty_key=row.get('specialty_key'),
         )
     except Exception as e:
         logger.error(f"[LocationConfig] Failed to look up Twilio number {twilio_number}: {e}")
@@ -217,6 +237,10 @@ def get_location_by_agent_key(agent_key: str) -> Optional[LocationConfig]:
             address=row.get('address') or "",
             phone=row.get('phone') or "",
             ring_delay_seconds=row.get('ring_delay_seconds', 25),
+            business_hours=row.get('business_hours'),
+            whatsapp_number=row.get('whatsapp_number'),
+            timezone=row.get('timezone') or "Asia/Kolkata",
+            specialty_key=row.get('specialty_key'),
         )
     except Exception as e:
         logger.error(f"[LocationConfig] Failed to look up agent_key {agent_key}: {e}")
@@ -252,6 +276,10 @@ def get_locations_for_org(org_id: str) -> list[LocationConfig]:
                 address=row.get('address') or "",
                 phone=row.get('phone') or "",
                 ring_delay_seconds=row.get('ring_delay_seconds', 25),
+                business_hours=row.get('business_hours'),
+                whatsapp_number=row.get('whatsapp_number'),
+                timezone=row.get('timezone') or "Asia/Kolkata",
+                specialty_key=row.get('specialty_key'),
             ))
         return locations
     except Exception as e:

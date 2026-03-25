@@ -35,7 +35,8 @@ class EmailService:
         clinic_name: str,
         clinic_email: str,
         patient_data: Dict,
-        call_metadata: Optional[Dict] = None
+        call_metadata: Optional[Dict] = None,
+        assistant_title: Optional[str] = None,
     ) -> Dict:
         """
         Send email notification to clinic about new patient inquiry
@@ -64,7 +65,8 @@ class EmailService:
             html_content = self._build_inquiry_email_html(
                 clinic_name=clinic_name,
                 patient_data=patient_data,
-                call_metadata=call_metadata
+                call_metadata=call_metadata,
+                assistant_title=assistant_title,
             )
 
             # Create email message
@@ -103,7 +105,8 @@ class EmailService:
         self,
         clinic_name: str,
         patient_data: Dict,
-        call_metadata: Optional[Dict] = None
+        call_metadata: Optional[Dict] = None,
+        assistant_title: Optional[str] = None,
     ) -> str:
         """
         Build HTML email content for patient inquiry notification
@@ -116,13 +119,14 @@ class EmailService:
         Returns:
             HTML email content as string
         """
-        # Extract patient data with safe defaults
-        first_name = patient_data.get('firstName', 'Unknown')
-        last_name = patient_data.get('lastName', '')
-        phone = patient_data.get('phoneNumber', 'Not provided')
-        email = patient_data.get('email', 'Not provided')
-        insurance = patient_data.get('insuranceProvider', 'Not provided')
-        reason = patient_data.get('reasonForVisit', 'Not specified')
+        # Extract patient data with safe defaults, HTML-escape to prevent XSS
+        import html as html_mod
+        first_name = html_mod.escape(patient_data.get('firstName', 'Unknown'))
+        last_name = html_mod.escape(patient_data.get('lastName', ''))
+        phone = html_mod.escape(patient_data.get('phoneNumber', 'Not provided'))
+        email = html_mod.escape(patient_data.get('email', 'Not provided'))
+        insurance = html_mod.escape(patient_data.get('insuranceProvider', 'Not provided'))
+        reason = html_mod.escape(patient_data.get('reasonForVisit', 'Not specified'))
 
         # Extract call metadata
         timestamp = call_metadata.get('timestamp', datetime.now().isoformat()) if call_metadata else datetime.now().isoformat()
@@ -142,7 +146,7 @@ class EmailService:
         try:
             dt = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
             formatted_time = dt.strftime('%B %d, %Y at %I:%M %p')
-        except:
+        except (ValueError, TypeError):
             formatted_time = timestamp
 
         # Format duration
@@ -259,7 +263,7 @@ class EmailService:
                 </div>
 
                 <div class="section">
-                    <p><strong>A new patient inquiry has been collected by Maya, your AI assistant.</strong></p>
+                    <p><strong>A new patient inquiry has been collected by {assistant_title or "Maya, your AI clinic assistant"}.</strong></p>
                     <p>Call received: {formatted_time}</p>
                     {f'<p class="urgent-badge">⚠️ May require urgent attention</p>' if 'emergency' in reason.lower() or 'pain' in reason.lower() else ''}
                 </div>
@@ -317,7 +321,7 @@ class EmailService:
                 </div>
 
                 <div class="footer">
-                    <p>This email was sent by Maya, your AI dental assistant.</p>
+                    <p>This email was sent by {assistant_title or "Maya, your AI clinic assistant"}.</p>
                     <p style="font-size: 12px; color: #999;">
                         Powered by <a href="https://healix.ai" style="color: #06b6d4; text-decoration: none;">Healix.ai</a>
                     </p>
@@ -328,6 +332,75 @@ class EmailService:
         """
 
         return html
+
+    def send_verification_email(self, to_email: str, code: str) -> Dict:
+        """Send a 6-digit OTP verification email."""
+        if not self.sg:
+            logger.error('SendGrid client not initialized')
+            return {'success': False, 'error': 'Email service not configured'}
+
+        try:
+            subject = "Your Healix ClinicOS verification code"
+            html_content = self._build_verification_email_html(code)
+
+            message = Mail(
+                from_email=Email(self.from_email),
+                to_emails=To(to_email),
+                subject=subject,
+                html_content=Content("text/html", html_content)
+            )
+
+            response = self.sg.send(message)
+
+            if response.status_code in [200, 201, 202]:
+                logger.info(f'Verification email sent to {to_email}')
+                return {'success': True, 'message_id': response.headers.get('X-Message-Id')}
+            else:
+                logger.error(f'SendGrid returned status {response.status_code}')
+                return {'success': False, 'error': f'SendGrid error: {response.status_code}'}
+
+        except Exception as e:
+            logger.error(f'Error sending verification email: {str(e)}')
+            return {'success': False, 'error': str(e)}
+
+    def _build_verification_email_html(self, code: str) -> str:
+        """Build HTML email for OTP verification."""
+        spaced_code = ' '.join(code)
+        return f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        </head>
+        <body style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f4f4f4;">
+            <div style="background-color: white; border-radius: 8px; padding: 30px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                <div style="background: linear-gradient(135deg, #06b6d4, #0891b2); color: white; padding: 20px; border-radius: 8px 8px 0 0; margin: -30px -30px 20px -30px; text-align: center;">
+                    <h1 style="margin: 0; font-size: 24px;">Verify Your Email</h1>
+                    <p style="margin: 5px 0 0 0; opacity: 0.9;">Healix.ai</p>
+                </div>
+
+                <div style="text-align: center; margin: 30px 0;">
+                    <p style="font-size: 16px; color: #666;">Enter this code to complete your registration:</p>
+                    <div style="background-color: #f0f9ff; border: 2px solid #06b6d4; border-radius: 12px; padding: 20px 30px; display: inline-block; margin: 15px 0;">
+                        <span style="font-size: 36px; font-weight: 700; letter-spacing: 12px; color: #0891b2; font-family: 'Courier New', monospace;">{spaced_code}</span>
+                    </div>
+                    <p style="font-size: 14px; color: #999; margin-top: 15px;">This code expires in <strong>15 minutes</strong>.</p>
+                </div>
+
+                <div style="background-color: #fefce8; border-left: 4px solid #f59e0b; padding: 12px 15px; border-radius: 4px; margin: 20px 0;">
+                    <p style="margin: 0; font-size: 14px; color: #92400e;">If you did not create an account on Healix.ai, you can safely ignore this email.</p>
+                </div>
+
+                <div style="margin-top: 30px; padding-top: 20px; border-top: 2px solid #eee; text-align: center; color: #666; font-size: 14px;">
+                    <p style="font-size: 12px; color: #999;">
+                        Powered by <a href="https://healix.ai" style="color: #06b6d4; text-decoration: none;">Healix.ai</a>
+                    </p>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
 
     def send_test_email(self, to_email: str) -> Dict:
         """
@@ -351,8 +424,8 @@ class EmailService:
                 'lastName': 'Doe',
                 'phoneNumber': '555-123-4567',
                 'email': 'john.doe@example.com',
-                'insuranceProvider': 'Delta Dental',
-                'reasonForVisit': 'Routine cleaning and checkup'
+                'insuranceProvider': 'Sample Insurance Co.',
+                'reasonForVisit': 'Routine checkup'
             }
 
             test_metadata = {

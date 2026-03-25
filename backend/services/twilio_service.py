@@ -176,6 +176,28 @@ class TwilioService:
                 'error': str(e)
             }
 
+    def start_call_recording(self, call_sid: str) -> dict:
+        """
+        Start recording an in-progress call via Twilio REST API.
+        Used alongside Media Streams (TwiML <Record> is incompatible with <Stream>).
+        """
+        if not self.client:
+            return {'success': False, 'error': 'Twilio not configured'}
+
+        try:
+            recording = self.client.calls(call_sid).recordings.create(
+                recording_channels='dual'
+            )
+            logger.info(f"Recording initiated: {recording.sid} for call {call_sid}")
+            return {
+                'success': True,
+                'recording_sid': recording.sid,
+                'call_sid': call_sid
+            }
+        except Exception as e:
+            logger.error(f"Error starting recording for {call_sid}: {e}")
+            return {'success': False, 'error': str(e)}
+
     def get_call_recording_url(self, call_sid: str) -> dict:
         """
         Get recording URL for a call (if available)

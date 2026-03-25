@@ -5,12 +5,14 @@ and onboarding actions for platform_admin users.
 """
 
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 
+from middleware.auth import require_platform_admin
 from services.supabase_service import get_supabase_service
 from services.twilio_provisioning_service import get_provisioning_service
 
@@ -24,7 +26,7 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 class PurchaseNumbersRequest(BaseModel):
     country: str = "US"
-    quantity: int = 5
+    quantity: int = Field(default=5, ge=1, le=20)
     areaCode: Optional[str] = None
 
 
@@ -42,10 +44,11 @@ class UpdatePlanRequest(BaseModel):
 
 @router.get("/clinics")
 async def list_clinics(
+    user: dict = Depends(require_platform_admin),
     status: Optional[str] = None,
     search: Optional[str] = None,
-    limit: int = 50,
-    offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ):
     """
     List all organizations with location counts and billing info.
@@ -67,8 +70,12 @@ async def list_clinics(
             query = query.eq("status", status)
 
         if search:
+            # Sanitize: allow only alphanumeric, spaces, hyphens, and @ for email search
+            sanitized = re.sub(r'[^a-zA-Z0-9\s@\-]', '', search).strip()[:100]
+            if not sanitized:
+                raise HTTPException(status_code=400, detail="Invalid search term")
             query = query.or_(
-                f"name.ilike.%{search}%,business_email.ilike.%{search}%"
+                f"name.ilike.%{sanitized}%,business_email.ilike.%{sanitized}%"
             )
 
         result = query.execute()
@@ -90,7 +97,7 @@ async def list_clinics(
 
 
 @router.get("/clinics/{org_id}")
-async def get_clinic_detail(org_id: str):
+async def get_clinic_detail(org_id: str, user: dict = Depends(require_platform_admin)):
     """
     Full detail for a single organization:
     org info, locations, users, stats, onboarding events.
@@ -175,7 +182,7 @@ async def get_clinic_detail(org_id: str):
 # ------------------------------------------------------------------ #
 
 @router.post("/clinics/{org_id}/activate")
-async def activate_clinic(org_id: str, request: Request):
+async def activate_clinic(org_id: str, request: Request, user: dict = Depends(require_platform_admin)):
     """
     Activate a clinic:
     1. Provision Twilio number for each location (from pool or purchase)
@@ -264,7 +271,7 @@ async def activate_clinic(org_id: str, request: Request):
 
 
 @router.post("/clinics/{org_id}/suspend")
-async def suspend_clinic(org_id: str, request: Request):
+async def suspend_clinic(org_id: str, request: Request, user: dict = Depends(require_platform_admin)):
     """Suspend a clinic — pauses all agents."""
     db = get_supabase_service()
     if not db or not db.client:
@@ -307,7 +314,7 @@ async def suspend_clinic(org_id: str, request: Request):
 
 
 @router.post("/clinics/{org_id}/reactivate")
-async def reactivate_clinic(org_id: str, request: Request):
+async def reactivate_clinic(org_id: str, request: Request, user: dict = Depends(require_platform_admin)):
     """Reactivate a suspended clinic."""
     db = get_supabase_service()
     if not db or not db.client:
@@ -351,7 +358,7 @@ async def reactivate_clinic(org_id: str, request: Request):
 # ------------------------------------------------------------------ #
 
 @router.get("/twilio/pool")
-async def get_twilio_pool():
+async def get_twilio_pool(user: dict = Depends(require_platform_admin)):
     """Get all numbers in the Twilio pool with status summary."""
     provisioner = get_provisioning_service()
 
@@ -365,7 +372,7 @@ async def get_twilio_pool():
 
 
 @router.post("/twilio/pool/purchase")
-async def purchase_numbers_to_pool(body: PurchaseNumbersRequest):
+async def purchase_numbers_to_pool(body: PurchaseNumbersRequest, user: dict = Depends(require_platform_admin)):
     """Purchase numbers from Twilio and add to the pool."""
     provisioner = get_provisioning_service()
 
@@ -387,6 +394,7 @@ async def purchase_numbers_to_pool(body: PurchaseNumbersRequest):
 
 @router.get("/twilio/search")
 async def search_twilio_numbers(
+    user: dict = Depends(require_platform_admin),
     country: str = "US",
     area_code: Optional[str] = None,
     limit: int = 10,
@@ -407,7 +415,7 @@ async def search_twilio_numbers(
 
 
 @router.post("/twilio/assign/{location_id}")
-async def assign_number_to_location(location_id: str, body: AssignNumberRequest):
+async def assign_number_to_location(location_id: str, body: AssignNumberRequest, user: dict = Depends(require_platform_admin)):
     """Manually assign a pool number to a specific location."""
     db = get_supabase_service()
     provisioner = get_provisioning_service()
@@ -471,7 +479,7 @@ async def assign_number_to_location(location_id: str, body: AssignNumberRequest)
 # ------------------------------------------------------------------ #
 
 @router.get("/billing/overview")
-async def billing_overview():
+async def billing_overview(user: dict = Depends(require_platform_admin)):
     """Aggregate billing stats across all organizations."""
     db = get_supabase_service()
     if not db or not db.client:
@@ -505,7 +513,7 @@ async def billing_overview():
 
 
 @router.get("/billing/{org_id}")
-async def get_clinic_billing(org_id: str):
+async def get_clinic_billing(org_id: str, user: dict = Depends(require_platform_admin)):
     """Get billing detail for a specific organization."""
     db = get_supabase_service()
     if not db or not db.client:
@@ -534,7 +542,7 @@ async def get_clinic_billing(org_id: str):
 
 
 @router.post("/billing/{org_id}/update-plan")
-async def update_clinic_plan(org_id: str, body: UpdatePlanRequest):
+async def update_clinic_plan(org_id: str, body: UpdatePlanRequest, user: dict = Depends(require_platform_admin)):
     """Update an organization's billing plan."""
     db = get_supabase_service()
     if not db or not db.client:
@@ -563,7 +571,7 @@ async def update_clinic_plan(org_id: str, body: UpdatePlanRequest):
 # ------------------------------------------------------------------ #
 
 @router.get("/stats")
-async def platform_stats():
+async def platform_stats(user: dict = Depends(require_platform_admin)):
     """Platform-wide aggregate stats."""
     db = get_supabase_service()
     if not db or not db.client:

@@ -51,23 +51,7 @@ class AudioConverter:
         return audioop.lin2ulaw(pcm_8k, 2)
 
 
-async def extract_patient_data_from_transcript(
-    transcript: list[dict],
-    api_key: str,
-) -> Dict[str, Any]:
-    """Use Gemini text model to extract structured patient data from transcript.
-
-    The native-audio Live model doesn't support function calling, so we
-    extract data post-call using the standard text model.
-    """
-    if not transcript:
-        return {}
-
-    transcript_text = "\n".join(
-        f"[{t.get('role', 'unknown')}] {t.get('text', '')}" for t in transcript
-    )
-
-    prompt = f"""Extract patient information from this dental office call transcript.
+DEFAULT_EXTRACTION_PROMPT = """Extract patient information from this clinic call transcript.
 The conversation may be in any language (English, Hindi, Tamil, Telugu, Malayalam,
 Urdu, Kannada, Bengali, Marathi, Gujarati, Punjabi, or a mix).
 
@@ -95,6 +79,33 @@ TRANSCRIPT:
 
 Respond with ONLY the JSON object, no markdown fences, no explanation."""
 
+
+async def extract_patient_data_from_transcript(
+    transcript: list[dict],
+    api_key: str,
+    extraction_prompt_template: str | None = None,
+) -> Dict[str, Any]:
+    """Use Gemini text model to extract structured patient data from transcript.
+
+    The native-audio Live model doesn't support function calling, so we
+    extract data post-call using the standard text model.
+
+    Args:
+        transcript: List of transcript entries with role and text.
+        api_key: Gemini API key.
+        extraction_prompt_template: Optional specialty-specific extraction prompt.
+            Must contain {transcript_text} placeholder.
+    """
+    if not transcript:
+        return {}
+
+    transcript_text = "\n".join(
+        f"[{t.get('role', 'unknown')}] {t.get('text', '')}" for t in transcript
+    )
+
+    template = extraction_prompt_template or DEFAULT_EXTRACTION_PROMPT
+    prompt = template.format(transcript_text=transcript_text)
+
     try:
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
@@ -116,6 +127,81 @@ Respond with ONLY the JSON object, no markdown fences, no explanation."""
         return {}
 
 
+QUALITY_SCORING_PROMPT = """Analyze this clinic call transcript and score the call quality.
+
+Return a JSON object with:
+{{
+  "data_completeness": <0-100>,
+  "professionalism": <0-100>,
+  "sentiment": "<positive|neutral|negative>",
+  "summary": "<1-2 sentence summary>"
+}}
+
+SCORING CRITERIA:
+- data_completeness: What percentage of required data fields were collected?
+  Required: name, phone, email, insurance, reason for visit.
+  100 = all 5, 80 = 4/5, 60 = 3/5, 40 = 2/5, 20 = 1/5, 0 = none.
+- professionalism: Was the assistant warm, clear, and professional?
+  100 = excellent, 70 = good, 40 = needs improvement, 0 = poor.
+- sentiment: Overall caller sentiment at end of call.
+  "positive" = satisfied, "neutral" = indifferent, "negative" = frustrated.
+- summary: A 1-2 sentence summary of the call outcome.
+
+TRANSCRIPT:
+{transcript_text}
+
+Respond with ONLY the JSON object, no markdown fences, no explanation."""
+
+
+async def score_call_quality(
+    transcript: list[dict],
+    api_key: str,
+) -> dict | None:
+    """Score call quality using Gemini text model.
+
+    Returns dict with data_completeness, professionalism, sentiment, summary
+    or None if scoring fails.
+    """
+    if not transcript:
+        return None
+
+    transcript_text = "\n".join(
+        f"[{t.get('role', 'unknown')}] {t.get('text', '')}" for t in transcript
+    )
+
+    prompt = QUALITY_SCORING_PROMPT.format(transcript_text=transcript_text)
+
+    try:
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(
+            model=GEMINI_TEXT_MODEL,
+            contents=prompt,
+        )
+        raw = response.text.strip()
+        raw = re.sub(r"^```(?:json)?\s*", "", raw)
+        raw = re.sub(r"\s*```$", "", raw)
+        data = json.loads(raw)
+
+        if "data_completeness" not in data or "professionalism" not in data:
+            logger.warning("Quality score missing expected fields")
+            return None
+
+        data["data_completeness"] = max(0, min(100, int(data.get("data_completeness", 0))))
+        data["professionalism"] = max(0, min(100, int(data.get("professionalism", 0))))
+
+        if data.get("sentiment") not in ("positive", "neutral", "negative"):
+            data["sentiment"] = "neutral"
+
+        logger.info(
+            f"Call quality score: completeness={data['data_completeness']}, "
+            f"professionalism={data['professionalism']}, sentiment={data['sentiment']}"
+        )
+        return data
+    except Exception as e:
+        logger.error(f"Failed to score call quality: {e}")
+        return None
+
+
 class GeminiLiveBridge:
     """
     Bridges Twilio Media Streams with Gemini Live API.
@@ -133,11 +219,13 @@ class GeminiLiveBridge:
         system_instruction: str,
         voice_name: str = "Kore",
         on_patient_data: Optional[Callable] = None,
+        extraction_prompt_template: Optional[str] = None,
     ):
         self.clinic_id = clinic_id
         self.system_instruction = system_instruction
         self.voice_name = voice_name
         self.on_patient_data = on_patient_data
+        self.extraction_prompt_template = extraction_prompt_template
 
         self._api_key = os.getenv("GEMINI_API_KEY")
         if not self._api_key:
@@ -227,10 +315,13 @@ class GeminiLiveBridge:
         iterator for every new turn until the session is closed.
         """
         logger.info(f"[{self.clinic_id}] Receive loop started")
+        consecutive_errors = 0
+        MAX_CONSECUTIVE_ERRORS = 5
         try:
             while self._running:
                 try:
                     async for msg in self.session.receive():
+                        consecutive_errors = 0  # Reset on successful message
                         if not self._running:
                             return
 
@@ -239,12 +330,19 @@ class GeminiLiveBridge:
                                 msg.server_content, send_to_twilio
                             )
 
+                except asyncio.CancelledError:
+                    raise  # Let this propagate to outer handler
                 except Exception as inner_err:
                     if not self._running:
                         return
-                    logger.warning(f"[{self.clinic_id}] Receive turn error: {inner_err}")
-                    # Session-level close — stop retrying
-                    if "1008" in str(inner_err) or "closed" in str(inner_err).lower():
+                    consecutive_errors += 1
+                    logger.warning(
+                        f"[{self.clinic_id}] Receive error #{consecutive_errors}: {inner_err}"
+                    )
+                    if consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
+                        logger.error(
+                            f"[{self.clinic_id}] Too many consecutive errors, stopping receive loop"
+                        )
                         self._running = False
                         return
                     await asyncio.sleep(0.1)
@@ -290,7 +388,8 @@ class GeminiLiveBridge:
         if not self.transcript:
             return {}
         data = await extract_patient_data_from_transcript(
-            self.transcript, self._api_key
+            self.transcript, self._api_key,
+            extraction_prompt_template=self.extraction_prompt_template,
         )
         if data:
             self.patient_data = data
