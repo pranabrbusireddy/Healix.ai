@@ -62,7 +62,7 @@ app.add_middleware(SlowAPIMiddleware)
 ALLOWED_ORIGINS = [
     "https://healix.ai",
     "https://www.healix.ai",
-    "https://healix.vercel.app",
+    "https://healix-clinicos.vercel.app",
     "https://healixdental.vercel.app",
 ]
 

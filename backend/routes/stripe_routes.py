@@ -44,7 +44,7 @@ router = APIRouter(prefix="/api/stripe", tags=["stripe"])
 # Allowed domains for Stripe redirect URLs
 _ALLOWED_REDIRECT_DOMAINS = {
     "healix.ai", "www.healix.ai",
-    "healix.vercel.app", "healixdental.vercel.app",
+    "healix-clinicos.vercel.app", "healixdental.vercel.app",
     "localhost", "127.0.0.1",
 }
 

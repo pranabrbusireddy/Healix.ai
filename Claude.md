@@ -10,7 +10,7 @@ Paused as of March 2026. All features built and tested locally.
 Never deployed to production. Ready to resume.
 
 ## Tech Stack
-- Frontend: React + Vite, deployed on Vercel (healixdental.vercel.app)
+- Frontend: React + Vite, deployed on Vercel (healix-clinicos.vercel.app; old address healixdental.vercel.app still works)
 - Backend: FastAPI + Python 3.12, deploy target Render (healix-api.onrender.com)
 - Database: Supabase (PostgreSQL + RLS + Auth)
 - Voice: Twilio Programmable Voice + Google Gemini Live

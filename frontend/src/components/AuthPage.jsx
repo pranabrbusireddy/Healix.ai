@@ -6,6 +6,7 @@ import { checkVerificationStatus, resendOTP } from '../services/authService';
 import { supabase } from '../services/supabaseClient';
 import { Mail, Lock, User, Building2, Eye, EyeOff, ArrowLeft, MapPin, Hash, Stethoscope } from 'lucide-react';
 import ThemeToggle from './ui/ThemeToggle';
+import Wordmark from './ui/Wordmark';
 import OTPVerification from './OTPVerification';
 
 export default function AuthPage() {
@@ -119,9 +120,9 @@ export default function AuthPage() {
         color: theme.textPrimary
     };
 
-    const iconColor = isDark ? '#a1a1aa' : '#71717a';
-    const accentColor = isDark ? '#E8E8E8' : theme.accentPrimary;
-    const inactiveColor = isDark ? '#a1a1aa' : '#71717a';
+    const iconColor = theme.textMuted;
+    const accentColor = theme.accentPrimary;
+    const inactiveColor = theme.textSecondary;
 
     if (showOTP) {
         return (
@@ -163,14 +164,8 @@ export default function AuthPage() {
 
                 {/* Logo */}
                 <div className="text-center mb-8">
-                    <img
-                        src="/healix-logo.png"
-                        alt="Healix"
-                        className="mx-auto"
-                        style={{ height: '7rem', width: '7rem', filter: isDark ? 'invert(1)' : 'none' }}
-                    />
-                    <p className="text-sm font-bold tracking-[0.3em] uppercase mt-2 mb-3" style={{ color: theme.textPrimary }}>
-                        Healix
+                    <p className="text-5xl mb-3" style={{ color: theme.textPrimary, fontFamily: "'Bricolage Grotesque', sans-serif" }}>
+                        <Wordmark accent={theme.accentPrimary} />
                     </p>
                     <p className="text-base" style={{ color: theme.textSecondary }}>
                         AI Voice Assistant for Clinics
@@ -181,7 +176,7 @@ export default function AuthPage() {
                 <div
                     className="w-full rounded-2xl shadow-xl p-8"
                     style={{
-                        background: isDark ? 'rgba(20, 20, 20, 0.85)' : 'rgba(255, 255, 255, 0.85)',
+                        background: theme.bgCard,
                         border: `1px solid ${theme.border}`,
                         boxShadow: theme.shadowLg,
                         backdropFilter: 'blur(12px)',
@@ -458,13 +453,8 @@ export default function AuthPage() {
                             disabled={loading}
                             className="w-full py-3 rounded-lg font-medium transition-all duration-300 hover:shadow-lg disabled:opacity-50"
                             style={{
-                                background: isDark
-                                    ? 'linear-gradient(135deg, #E8E8E8 0%, #C0C0C0 100%)'
-                                    : `linear-gradient(135deg, ${theme.accentPrimary}, ${theme.accentSecondary})`,
-                                color: isDark ? '#000000' : '#FFFFFF',
-                                boxShadow: isDark
-                                    ? '0 0 20px rgba(192, 192, 192, 0.3)'
-                                    : '0 4px 14px rgba(8, 145, 178, 0.3)'
+                                background: '#f5b041',
+                                color: '#14282b'
                             }}
                         >
                             {loading ? (

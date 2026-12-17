@@ -2,107 +2,134 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
     Phone,
+    PhoneMissed,
     Brain,
     Database,
     Link2,
-    Shield,
     Clock,
-    MessageSquare,
-    BarChart3,
-    ChevronRight,
-    ChevronLeft,
+    Check,
     Plus,
-    Minus,
-    ArrowUpRight,
-    Star,
+    ArrowRight,
     Menu,
     X,
+    Sun,
+    Moon,
     MapPin,
     IndianRupee,
-    Languages,
     Headphones,
-    Globe,
+    Volume2,
     Zap
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
-import ThemeToggle from './ui/ThemeToggle';
+import { scatterPositions } from '../utils/scatter';
+import { speak, stopSpeaking } from '../utils/speak';
+import FlipCard from './ui/FlipCard';
+import FloatingPluses from './ui/FloatingPluses';
+import Wordmark from './ui/Wordmark';
 import DemoAgent from './DemoAgent';
 import './HomePage.css';
 
-// Feature data
+// The live demo calls Gemini from the browser, which would expose the API key.
+// Keep it local until the backend can hold the key.
+const SHOW_MAYA_DEMO = import.meta.env.DEV;
+
 const features = [
     {
         icon: Clock,
-        title: '24/7 Availability',
-        description: 'Maya answers calls around the clock, ensuring no patient inquiry goes unanswered.'
+        title: '24/7 availability',
+        description: 'Maya answers calls around the clock, so no patient inquiry goes unanswered.',
+        more: 'You choose how long your phone rings before Maya steps in, so your team always gets the first chance to answer.'
     },
     {
         icon: Brain,
-        title: 'Intelligent Conversations',
-        description: 'Natural voice AI that understands patient needs with empathy and precision.'
+        title: 'Intelligent conversations',
+        description: 'Natural voice AI that understands what patients need and responds with empathy.',
+        more: 'After each call you can read the full transcript, play the recording, and see a call quality score.'
     },
     {
         icon: Database,
-        title: 'Instant Data Capture',
-        description: 'Patient information collected and stored automatically in your dashboard.'
+        title: 'Instant data capture',
+        description: 'Patient details are collected and stored in your dashboard automatically.',
+        more: 'Maya notes the patient\'s name, phone number, and reason for calling, then emails your clinic a summary.'
     },
     {
         icon: Link2,
-        title: 'Seamless Integration',
-        description: 'Works with your existing phone system via Twilio integration.'
+        title: 'Works with your phone line',
+        description: 'Connects to your existing phone system through Twilio.',
+        more: 'Forward missed calls to Maya. Patients keep dialing the clinic number they already know.'
     }
 ];
 
-// Marquee items
+const languages = [
+    { native: 'English', name: 'English', code: 'en', hello: 'Hello! How can I help you?' },
+    { native: 'हिन्दी', name: 'Hindi', code: 'hi', hello: 'नमस्ते! मैं आपकी कैसे मदद कर सकती हूँ?' },
+    { native: 'தமிழ்', name: 'Tamil', code: 'ta', hello: 'வணக்கம்! நான் உங்களுக்கு எப்படி உதவலாம்?' },
+    { native: 'తెలుగు', name: 'Telugu', code: 'te', hello: 'నమస్తే! నేను మీకు ఎలా సహాయం చేయగలను?' },
+    { native: 'മലയാളം', name: 'Malayalam', code: 'ml', hello: 'നമസ്കാരം! ഞാൻ നിങ്ങളെ എങ്ങനെ സഹായിക്കണം?' },
+    { native: 'اردو', name: 'Urdu', code: 'ur', hello: 'السلام علیکم! میں آپ کی کیسے مدد کر سکتی ہوں؟' },
+    { native: 'ಕನ್ನಡ', name: 'Kannada', code: 'kn', hello: 'ನಮಸ್ಕಾರ! ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?' },
+    { native: 'বাংলা', name: 'Bengali', code: 'bn', hello: 'নমস্কার! আমি আপনাকে কীভাবে সাহায্য করতে পারি?' },
+    { native: 'मराठी', name: 'Marathi', code: 'mr', hello: 'नमस्कार! मी तुम्हाला कशी मदत करू शकते?' },
+    { native: 'ગુજરાતી', name: 'Gujarati', code: 'gu', hello: 'નમસ્તે! હું તમને કેવી રીતે મદદ કરી શકું?' },
+    { native: 'ਪੰਜਾਬੀ', name: 'Punjabi', code: 'pa', hello: 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ ਤੁਹਾਡੀ ਕਿਵੇਂ ਮਦਦ ਕਰ ਸਕਦੀ ਹਾਂ?' }
+];
+
+const indiaCards = [
+    {
+        icon: IndianRupee,
+        title: 'Priced for Indian clinics',
+        description: 'Pay in INR, with plans that make sense for a small practice or a 50-location chain.',
+        more: 'Pricing follows your call volume. Tell us how busy your phones are and we\'ll quote for that.'
+    },
+    {
+        icon: MapPin,
+        title: 'Built for Tier 2 and Tier 3 cities',
+        description: 'Maya handles the way patients in Coimbatore, Indore, or Vizag actually speak: mixing languages, using local terms, and switching mid-sentence.',
+        more: 'Callers pick from 11 languages at the start, and you see which one they used next to their inquiry.'
+    },
+    {
+        icon: Headphones,
+        title: 'India-based support',
+        description: 'Get help from a team that knows your workflow and your time zone. No explaining what a polyclinic is.',
+        more: 'Ask us about setup, changing what Maya says, or finding your way around the dashboard.'
+    },
+    {
+        icon: Phone,
+        title: 'Indian telecom integration',
+        description: 'Handles Indian caller ID formats, regional area codes, and STD codes.',
+        more: 'Each clinic location can have its own number, so every inquiry lands with the right branch.'
+    },
+    {
+        icon: Zap,
+        title: 'Easy for your staff',
+        description: 'A simple dashboard, WhatsApp-style notifications, and setup in under an hour.',
+        more: 'Send a follow-up message or a prescription PDF to a patient on WhatsApp, right from the dashboard.'
+    }
+];
+
 const marqueeItems = [
     'Voice AI',
-    'Patient Intake',
-    'Call Analytics',
-    'Email Notifications',
-    'Data Secure',
-    '11 Indian Languages',
-    'Real-time Dashboard',
-    'Missed Call Recovery'
+    'Patient intake',
+    'Prescriptions',
+    'WhatsApp follow-ups',
+    'Call analytics',
+    'Email notifications',
+    'Real-time dashboard',
+    'Missed call recovery'
 ];
 
-// How it works steps
 const steps = [
     {
-        number: '1',
-        title: 'Connect Your Phone Line',
-        description: 'Link Maya to your clinic\'s Twilio number in minutes with our simple setup wizard.'
+        title: 'Connect your phone line',
+        description: 'Link Maya to your clinic\'s Twilio number with a simple setup wizard.'
     },
     {
-        number: '2',
-        title: 'Maya Answers Missed Calls',
-        description: 'After 5 rings, our AI voice agent takes over to greet and assist your patients.'
+        title: 'Maya answers missed calls',
+        description: 'After 5 rings, Maya picks up, greets the patient, and helps them.'
     },
     {
-        number: '3',
-        title: 'Review Patient Data',
-        description: 'Access all collected information in your secure admin dashboard instantly.'
-    }
-];
-
-// Testimonials
-const testimonials = [
-    {
-        quote: "Maya handles calls in Hindi and English seamlessly. We're capturing 40% more patient inquiries from missed calls.",
-        name: 'Dr. Priya Mehta',
-        role: 'Owner, Mehta Clinic, Mumbai',
-        avatar: '👩‍⚕️'
-    },
-    {
-        quote: "Our patients in Chennai love that Maya speaks Tamil. The voice agent sounds incredibly natural.",
-        name: 'Dr. Karthik Rajan',
-        role: 'Practice Manager, Rajan Family Clinic',
-        avatar: '👨‍💼'
-    },
-    {
-        quote: "Setup took less than an hour and we saw results on day one. Best investment for our practice across 3 locations.",
-        name: 'Dr. Ananya Sharma',
-        role: 'Orthopedic Surgeon, Sharma Care, Delhi',
-        avatar: '👩‍⚕️'
+        title: 'Review patient details',
+        description: 'Everything Maya collects is waiting in your secure dashboard.'
     }
 ];
 
@@ -118,7 +145,7 @@ const faqItems = [
     },
     {
         question: 'Is my patient data secure?',
-        answer: 'Absolutely. We use enterprise-grade encryption and are fully HIPAA compliant. Your patient data is stored securely and only accessible by authorized staff.'
+        answer: 'Patient details are stored in a secure database. Each clinic sees only its own records, and staff need to sign in to view them.'
     },
     {
         question: 'Which languages does Maya support?',
@@ -146,457 +173,290 @@ const faqItems = [
     }
 ];
 
-// Navigation links
 const navLinks = [
-    { label: 'Why Healix.ai?', href: '#why-maya' },
+    { label: 'Why Healix', href: '#why-maya' },
     { label: 'Languages', href: '#languages' },
-    { label: 'Why India?', href: '#built-for-india' },
-    { label: 'Features', href: '#features' },
-    { label: 'How it Works', href: '#how-it-works' },
-    { label: 'Try Maya', href: '#try-maya' },
+    { label: 'For India', href: '#built-for-india' },
+    { label: 'How it works', href: '#how-it-works' },
+    ...(SHOW_MAYA_DEMO ? [{ label: 'Try Maya', href: '#try-maya' }] : []),
     { label: 'FAQ', href: '#faq' }
 ];
 
-export default function HomePage() {
-    const { theme, themeName, toggleTheme } = useTheme();
-    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-    const [currentTestimonial, setCurrentTestimonial] = useState(0);
-    const [openFaq, setOpenFaq] = useState(null);
-    const [scrolled, setScrolled] = useState(false);
+/** Illustrative call shown in the hero. */
+function ExampleCall() {
+    return (
+        <figure className="hx-call">
+            <div className="hx-call-top">
+                <span className="hx-call-icon"><PhoneMissed size={18} /></span>
+                <div>
+                    <p className="hx-call-title">Missed call, 8:42 PM</p>
+                    <p className="hx-call-sub">Maya picked up after 5 rings</p>
+                </div>
+                <span className="hx-wave" aria-hidden="true">
+                    {[10, 20, 14, 26, 16, 22, 9].map((h, i) => (
+                        <i key={i} style={{ height: h, animationDelay: `${i * -0.17}s` }} />
+                    ))}
+                </span>
+            </div>
 
-    // Handle scroll for navbar
+            <div className="hx-call-lines">
+                <div className="hx-line hx-line-maya">
+                    <p lang="hi">नमस्ते! मैं आपकी कैसे मदद कर सकती हूँ?</p>
+                    <span>Hello! How can I help you?</span>
+                </div>
+                <div className="hx-line hx-line-patient">
+                    <p lang="hi">घुटने में दर्द है, कल डॉक्टर से मिलना है।</p>
+                    <span>My knee hurts. I want to see the doctor tomorrow.</span>
+                </div>
+            </div>
+
+            <dl className="hx-captured">
+                <div><dt>Reason</dt><dd>Knee pain</dd></div>
+                <div><dt>Preferred day</dt><dd>Tomorrow</dd></div>
+                <div><dt>Language</dt><dd>Hindi</dd></div>
+            </dl>
+            <p className="hx-call-done"><Check size={16} /> Saved to your dashboard</p>
+            <figcaption>Example call</figcaption>
+        </figure>
+    );
+}
+
+export default function HomePage() {
+    const { themeName, toggleTheme } = useTheme();
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [openFaq, setOpenFaq] = useState(0);
+    const [scrolled, setScrolled] = useState(false);
+    const [activeLang, setActiveLang] = useState(languages[1]);
+    const [voiceStatus, setVoiceStatus] = useState('idle');
+    const [pluses, setPluses] = useState(() => ({ positions: scatterPositions(), turns: 0 }));
+
     useEffect(() => {
-        const handleScroll = () => {
-            setScrolled(window.scrollY > 50);
-        };
-        window.addEventListener('scroll', handleScroll);
+        const handleScroll = () => setScrolled(window.scrollY > 24);
+        handleScroll();
+        window.addEventListener('scroll', handleScroll, { passive: true });
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    const nextTestimonial = () => {
-        setCurrentTestimonial((prev) => (prev + 1) % testimonials.length);
+    useEffect(() => stopSpeaking, []);
+
+    const greetIn = (lang) => {
+        setActiveLang(lang);
+        setVoiceStatus('idle');
+        speak(lang, setVoiceStatus);
     };
 
-    const prevTestimonial = () => {
-        setCurrentTestimonial((prev) => (prev - 1 + testimonials.length) % testimonials.length);
+    // Any click on the page rearranges the plus signs
+    const rearrangePluses = () => {
+        setPluses((prev) => ({ positions: scatterPositions(), turns: prev.turns + 1 }));
     };
 
-    const toggleFaq = (index) => {
-        setOpenFaq(openFaq === index ? null : index);
-    };
+    const isDark = themeName === 'dark';
+    const closeMenu = () => setMenuOpen(false);
+    const themeLabel = `Switch to ${isDark ? 'light' : 'dark'} mode`;
 
     return (
-        <div className="home-page" style={{ background: 'transparent', color: theme.textPrimary }}>
-            {/* Navigation */}
-            <nav className={`navbar ${scrolled ? 'navbar-scrolled' : ''}`} style={{
-                backgroundColor: `${themeName === 'dark' ? 'rgba(0, 0, 0, 0.7)' : 'rgba(255, 255, 255, 0.7)'}`,
-                borderBottom: `1px solid ${theme.border}`
-            }}>
-                <div className="navbar-container">
-                    <Link to="/" className="navbar-logo" style={{ color: theme.textPrimary, display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
-                        <img src="/healix-logo.png" alt="Healix" style={{ height: '3.5rem', width: '3.5rem', filter: themeName === 'dark' ? 'invert(1)' : 'none' }} />
-                    </Link>
+        <div className="hx-page" onClick={rearrangePluses}>
+            <FloatingPluses positions={pluses.positions} turns={pluses.turns} />
 
-                    {/* Desktop Nav */}
-                    <div className="navbar-links">
+            <header className={`hx-nav ${scrolled || menuOpen ? 'hx-nav-solid' : ''}`}>
+                <div className="hx-wrap hx-nav-row">
+                    <Link to="/" className="hx-logo"><Wordmark accent="var(--hx-accent)" /></Link>
+
+                    <nav className="hx-nav-links" aria-label="Main">
                         {navLinks.map((link) => (
-                            <a key={link.href} href={link.href} className="nav-link" style={{ color: theme.textSecondary }}>
-                                {link.label}
-                            </a>
+                            <a key={link.href} href={link.href}>{link.label}</a>
                         ))}
+                    </nav>
+
+                    <div className="hx-nav-actions">
+                        <button type="button" onClick={toggleTheme} className="hx-icon-btn" title={themeLabel} aria-label={themeLabel}>
+                            {isDark ? <Sun size={18} /> : <Moon size={18} />}
+                        </button>
+                        <Link to="/auth?mode=signin" className="hx-signin">Sign in</Link>
+                        <Link to="/auth?mode=signup" className="hx-btn hx-btn-small">Sign up</Link>
+                        <button
+                            type="button"
+                            className="hx-icon-btn hx-menu-btn"
+                            onClick={() => setMenuOpen(!menuOpen)}
+                            aria-expanded={menuOpen}
+                            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+                        >
+                            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+                        </button>
                     </div>
-
-                    {/* Theme Toggle */}
-                    <ThemeToggle />
-
-                    <div className="navbar-auth-buttons">
-                        <Link to="/auth?mode=signin" className="navbar-signin">
-                            Sign In
-                        </Link>
-                        <Link to="/auth?mode=signup" className="cta-button navbar-cta">
-                            Sign Up
-                        </Link>
-                    </div>
-
-                    {/* Mobile menu button */}
-                    <button
-                        className="mobile-menu-btn"
-                        onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                    >
-                        {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-                    </button>
                 </div>
 
-                {/* Mobile Nav */}
-                {mobileMenuOpen && (
-                    <div className="mobile-nav" style={{
-                        backgroundColor: themeName === 'dark' ? 'rgba(0, 0, 0, 0.95)' : 'rgba(255, 255, 255, 0.95)',
-                        borderTop: `1px solid ${theme.border}`
-                    }}>
+                {menuOpen && (
+                    <nav className="hx-wrap hx-mobile-nav" aria-label="Mobile">
                         {navLinks.map((link) => (
-                            <a
-                                key={link.href}
-                                href={link.href}
-                                className="mobile-nav-link"
-                                style={{ color: theme.textSecondary }}
-                                onClick={() => setMobileMenuOpen(false)}
-                            >
-                                {link.label}
-                            </a>
+                            <a key={link.href} href={link.href} onClick={closeMenu}>{link.label}</a>
                         ))}
-
-                        {/* Mobile Theme Toggle */}
-                        <ThemeToggle />
-
-                        <Link
-                            to="/auth?mode=signin"
-                            className="mobile-signin-link"
-                            onClick={() => setMobileMenuOpen(false)}
-                        >
-                            Sign In
-                        </Link>
-                        <Link
-                            to="/auth?mode=signup"
-                            className="cta-button mobile-cta"
-                            onClick={() => setMobileMenuOpen(false)}
-                        >
-                            Sign Up
-                        </Link>
-                    </div>
+                        <div className="hx-mobile-auth">
+                            <Link to="/auth?mode=signin" className="hx-btn hx-btn-quiet">Sign in</Link>
+                            <Link to="/auth?mode=signup" className="hx-btn">Sign up</Link>
+                        </div>
+                    </nav>
                 )}
-            </nav>
+            </header>
 
-            {/* Hero Section */}
-            <section className="hero-section">
-                <div className="hero-content">
-                    <h1 className="hero-title">
-                        Never Miss A Patient<br />Call Again
-                    </h1>
-                    <p className="hero-subtitle">
-                        Maya AI is your 24/7 voice assistant that answers missed calls,
-                        collects patient information, and helps your clinic never lose
-                        another opportunity.
-                    </p>
-                    <Link to="/auth" className="cta-button hero-cta">
-                        Get Started Now <ArrowUpRight size={20} />
-                    </Link>
-
-                    {/* Trust indicators */}
-                    <div className="trust-indicators">
-                        <span className="trust-label">Trusted by clinics</span>
-                        <div className="trust-stars">
-                            {[...Array(5)].map((_, i) => (
-                                <Star key={i} size={16} fill="#C0C0C0" color="#C0C0C0" />
-                            ))}
-                            <span className="trust-rating">4.9</span>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* Why Maya Section */}
-            <section id="why-maya" className="features-section">
-                <div className="section-header">
-                    <h2 className="section-title">Why Choose Healix.ai?</h2>
-                    <p className="section-subtitle">
-                        Benefits designed to maximize your clinic's efficiency and patient satisfaction.
-                    </p>
-                </div>
-
-                <div className="features-grid">
-                    {features.map((feature, index) => (
-                        <div key={index} className="feature-card">
-                            <div className="feature-icon">
-                                <feature.icon size={24} />
-                            </div>
-                            <h3 className="feature-title">{feature.title}</h3>
-                            <p className="feature-description">{feature.description}</p>
-                        </div>
-                    ))}
-                </div>
-            </section>
-
-            {/* Multilingual Support */}
-            <section id="languages" className="features-section" style={{ paddingTop: '4rem', paddingBottom: '4rem' }}>
-                <div className="section-header">
-                    <h2 className="section-title">Maya Speaks Your Patients' Language</h2>
-                    <p className="section-subtitle">
-                        Our AI voice agent asks callers their preferred language at the start of every call,
-                        then continues the entire conversation in that language.
-                    </p>
-                </div>
-
-                <div style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-                    gap: '1rem',
-                    maxWidth: '900px',
-                    margin: '0 auto',
-                    padding: '0 1rem'
-                }}>
-                    {[
-                        { native: 'English', code: 'en' },
-                        { native: 'हिन्दी Hindi', code: 'hi' },
-                        { native: 'தமிழ் Tamil', code: 'ta' },
-                        { native: 'తెలుగు Telugu', code: 'te' },
-                        { native: 'മലയാളം Malayalam', code: 'ml' },
-                        { native: 'اردو Urdu', code: 'ur' },
-                        { native: 'ಕನ್ನಡ Kannada', code: 'kn' },
-                        { native: 'বাংলা Bengali', code: 'bn' },
-                        { native: 'मराठी Marathi', code: 'mr' },
-                        { native: 'ગુજરાતી Gujarati', code: 'gu' },
-                        { native: 'ਪੰਜਾਬੀ Punjabi', code: 'pa' },
-                    ].map((lang) => (
-                        <div
-                            key={lang.code}
-                            className="feature-card"
-                            style={{
-                                padding: '1rem 1.25rem',
-                                textAlign: 'center',
-                                fontSize: '0.95rem',
-                            }}
-                        >
-                            {lang.native}
-                        </div>
-                    ))}
-                </div>
-            </section>
-
-            {/* Built for India Section */}
-            <section id="built-for-india" className="india-section">
-                <div className="section-header">
-                    <p className="india-badge">Made in India, for India</p>
-                    <h2 className="section-title">
-                        Why Global Competitors<br />Can't Match Healix.ai
-                    </h2>
-                    <p className="section-subtitle">
-                        International voice AI platforms weren't designed for the Indian healthcare market.
-                        Healix.ai was built from the ground up to solve the real problems Indian clinics face every day.
-                    </p>
-                </div>
-
-                <div className="india-grid">
-                    {[
-                        {
-                            icon: Languages,
-                            title: '11 Indian Languages, Natively',
-                            description: 'Not just translated scripts — Maya thinks and responds natively in Hindi, Tamil, Telugu, Kannada, and 7 more. Global tools offer English or basic Hindi at best.',
-                            vs: 'Global competitors: English-only or broken translations'
-                        },
-                        {
-                            icon: IndianRupee,
-                            title: 'Priced for Indian Clinics',
-                            description: 'Our pricing is built around Indian clinic economics — not Silicon Valley margins. Pay in INR with plans that make sense for a 2-chair practice or a 50-location chain.',
-                            vs: 'Global competitors: $200-500/mo USD pricing'
-                        },
-                        {
-                            icon: MapPin,
-                            title: 'Built for Tier 2 & Tier 3 Cities',
-                            description: 'Maya works on Indian phone networks and handles the way real patients in Coimbatore, Indore, or Vizag actually speak — mixing languages, using local terms, and switching mid-sentence.',
-                            vs: 'Global competitors: Optimized for US/EU accents only'
-                        },
-                        {
-                            icon: Headphones,
-                            title: 'India-Based Support',
-                            description: 'Get help from a team that understands your workflow, your time zone, and your challenges. No waiting for US business hours or explaining what a "polyclinic" is.',
-                            vs: 'Global competitors: Support in US/EU time zones'
-                        },
-                        {
-                            icon: Phone,
-                            title: 'Indian Telecom Integration',
-                            description: 'Seamless integration with Indian phone systems, ISD/STD codes, and Twilio\'s India infrastructure. Handles caller ID formats, regional area codes, and local number porting.',
-                            vs: 'Global competitors: Limited India telecom support'
-                        },
-                        {
-                            icon: Zap,
-                            title: 'Zero Learning Curve',
-                            description: 'Designed for clinic staff who may not be tech-savvy. Simple dashboard in English and Hindi, WhatsApp-style notifications, and setup that takes under an hour.',
-                            vs: 'Global competitors: Complex onboarding built for tech teams'
-                        },
-                    ].map((item, index) => (
-                        <div key={index} className="india-card">
-                            <div className="india-card-icon">
-                                <item.icon size={24} />
-                            </div>
-                            <h3 className="india-card-title">{item.title}</h3>
-                            <p className="india-card-description">{item.description}</p>
-                            <p className="india-card-vs">{item.vs}</p>
-                        </div>
-                    ))}
-                </div>
-            </section>
-
-            {/* Platform Showcase */}
-            <section id="features" className="showcase-section">
-                <div className="showcase-container">
-                    <div className="showcase-text">
-                        <h2 className="section-title">
-                            Complete Patient Management,<br />One Platform
-                        </h2>
-                        <p className="section-subtitle">
-                            From voice calls to data analytics, Maya handles every aspect
-                            of patient intake with seamless precision.
+            <main>
+                <section className="hx-wrap hx-hero">
+                    <div>
+                        <h1>Never miss a patient call again</h1>
+                        <p className="hx-lede">
+                            Maya is your clinic&apos;s 24/7 voice assistant. She answers missed calls,
+                            speaks your patients&apos; language, and saves every inquiry for you.
                         </p>
+                        <div className="hx-hero-actions">
+                            <Link to="/auth?mode=signup" className="hx-btn">Get started <ArrowRight size={18} /></Link>
+                            {SHOW_MAYA_DEMO
+                                ? <a href="#try-maya" className="hx-btn hx-btn-quiet">Talk to Maya</a>
+                                : <a href="#languages" className="hx-btn hx-btn-quiet">Hear Maya</a>}
+                        </div>
                     </div>
+                    <ExampleCall />
+                </section>
+
+                <div className="hx-marquee" aria-label="What Healix covers">
+                    {[false, true].map((copy) => (
+                        <ul key={String(copy)} aria-hidden={copy}>
+                            {marqueeItems.map((item) => <li key={item}><Plus size={16} strokeWidth={3} /> {item}</li>)}
+                        </ul>
+                    ))}
                 </div>
 
-                {/* Marquee */}
-                <div className="marquee-container">
-                    <div className="marquee">
-                        {[...marqueeItems, ...marqueeItems].map((item, index) => (
-                            <div key={index} className="marquee-item">
-                                <Shield size={20} className="marquee-icon" />
-                                <span>{item}</span>
-                            </div>
+                <section id="why-maya" className="hx-wrap hx-section hx-split">
+                    <div className="hx-split-head">
+                        <h2>A front desk that never closes</h2>
+                        <p>Maya covers the calls your team can&apos;t get to, for any kind of clinic. Click a card to see more.</p>
+                    </div>
+                    <div className="hx-feature-grid">
+                        {features.map((feature) => <FlipCard key={feature.title} {...feature} />)}
+                    </div>
+                </section>
+
+                <section id="languages" className="hx-languages">
+                    <div className="hx-wrap">
+                        <h2>Maya speaks your patients&apos; language</h2>
+                        <p>She asks each caller which language they prefer, then holds the whole conversation in it. Pick one to hear the greeting.</p>
+                        <blockquote key={activeLang.code} className="hx-greeting" aria-live="polite">
+                            <span lang={activeLang.code} dir={activeLang.code === 'ur' ? 'rtl' : 'ltr'}>{activeLang.hello}</span>
+                            <button
+                                type="button"
+                                className={voiceStatus === 'speaking' ? 'hx-speaking' : ''}
+                                onClick={() => greetIn(activeLang)}
+                                aria-label={`Play the ${activeLang.name} greeting`}
+                            >
+                                <Volume2 size={22} />
+                            </button>
+                        </blockquote>
+                        {voiceStatus === 'unavailable' && (
+                            <p className="hx-voice-note" role="status">
+                                The {activeLang.name} greeting can&apos;t be played on this device yet.
+                            </p>
+                        )}
+                        <ul>
+                            {languages.map((lang) => (
+                                <li key={lang.code}>
+                                    <button
+                                        type="button"
+                                        aria-pressed={activeLang.code === lang.code}
+                                        onClick={() => greetIn(lang)}
+                                    >
+                                        <span lang={lang.code}>{lang.native}</span>
+                                        <small>{lang.name}</small>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                </section>
+
+                <section id="built-for-india" className="hx-wrap hx-section">
+                    <div className="hx-head">
+                        <h2>Made in India, for Indian clinics</h2>
+                        <p>Built from the ground up around the problems clinics here deal with every day.</p>
+                    </div>
+                    <div className="hx-cards">
+                        {indiaCards.map((card) => <FlipCard key={card.title} {...card} />)}
+                    </div>
+                </section>
+
+                <section id="how-it-works" className="hx-wrap hx-section hx-section-tight">
+                    <div className="hx-head">
+                        <h2>Up and running in three steps</h2>
+                    </div>
+                    <ol className="hx-steps">
+                        {steps.map((step, index) => (
+                            <li key={step.title}>
+                                <span className="hx-step-number">{index + 1}</span>
+                                <h3>{step.title}</h3>
+                                <p>{step.description}</p>
+                            </li>
                         ))}
-                    </div>
-                </div>
-            </section>
+                    </ol>
+                </section>
 
-            {/* How It Works */}
-            <section id="how-it-works" className="steps-section">
-                <div className="section-header">
-                    <h2 className="section-title">How It Works</h2>
-                    <p className="section-subtitle">
-                        A simple, fast, and secure platform to transform your patient intake in just a few steps.
-                    </p>
-                </div>
-
-                <div className="steps-grid">
-                    {steps.map((step, index) => (
-                        <div key={index} className="step-card">
-                            <div className="step-number">{step.number}</div>
-                            <h3 className="step-title">{step.title}</h3>
-                            <p className="step-description">{step.description}</p>
+                {SHOW_MAYA_DEMO && (
+                <section id="try-maya" className="hx-wrap hx-section">
+                    <div className="hx-demo">
+                        <div>
+                            <h2>Talk to Maya right now</h2>
+                            <p>
+                                Click the microphone and ask about features, languages, or how
+                                Maya could help your clinic. Your browser will ask to use your microphone.
+                            </p>
                         </div>
-                    ))}
-                </div>
-
-            </section>
-
-            {/* Try Maya Demo Section */}
-            <section id="try-maya" className="demo-section">
-                <div className="section-header">
-                    <h2 className="section-title">Experience Maya in Action</h2>
-                    <p className="section-subtitle">
-                        Talk to Maya right now and see how our AI voice assistant works.
-                        Ask about features, benefits, or how Maya can help your clinic.
-                    </p>
-                </div>
-
-                <DemoAgent />
-            </section>
-
-            {/* Testimonials */}
-            <section id="testimonials" className="testimonials-section">
-                <div className="section-header">
-                    <h2 className="section-title">Trusted by Healthcare Professionals</h2>
-                    <p className="section-subtitle">
-                        Join a growing community of clinics that trust Maya for seamless patient communication.
-                    </p>
-                </div>
-
-                <div className="testimonial-carousel">
-                    <div className="testimonial-card">
-                        <p className="testimonial-quote">
-                            "{testimonials[currentTestimonial].quote}"
-                        </p>
-                        <div className="testimonial-author">
-                            <span className="testimonial-avatar">
-                                {testimonials[currentTestimonial].avatar}
-                            </span>
-                            <div className="testimonial-info">
-                                <span className="testimonial-name">
-                                    {testimonials[currentTestimonial].name}
-                                </span>
-                                <span className="testimonial-role">
-                                    {testimonials[currentTestimonial].role}
-                                </span>
-                            </div>
-                        </div>
+                        <DemoAgent />
                     </div>
+                </section>
+                )}
 
-                    <div className="testimonial-nav">
-                        <span className="testimonial-counter">
-                            {currentTestimonial + 1}/{testimonials.length}
-                        </span>
-                        <div className="testimonial-arrows">
-                            <button onClick={prevTestimonial} className="nav-arrow">
-                                <ChevronLeft size={20} />
-                            </button>
-                            <button onClick={nextTestimonial} className="nav-arrow">
-                                <ChevronRight size={20} />
-                            </button>
-                        </div>
+                <section id="faq" className="hx-wrap hx-section hx-section-tight hx-split">
+                    <div className="hx-split-head">
+                        <h2>Your questions, answered</h2>
                     </div>
-                </div>
-            </section>
-
-            {/* FAQ */}
-            <section id="faq" className="faq-section">
-                <div className="section-header">
-                    <h2 className="section-title">Your Questions, Answered</h2>
-                    <p className="section-subtitle">
-                        Find everything you need to know about Healix.ai.
-                    </p>
-                </div>
-
-                <div className="faq-grid">
-                    {faqItems.map((item, index) => (
-                        <div
-                            key={index}
-                            className={`faq-item ${openFaq === index ? 'faq-open' : ''}`}
-                            onClick={() => toggleFaq(index)}
-                        >
-                            <div className="faq-question">
-                                <span>{item.question}</span>
-                                {openFaq === index ? <Minus size={20} /> : <Plus size={20} />}
-                            </div>
-                            {openFaq === index && (
-                                <div className="faq-answer">
-                                    {item.answer}
+                    <div className="hx-faq">
+                        {faqItems.map((item, index) => {
+                            const open = openFaq === index;
+                            return (
+                                <div key={item.question} className={open ? 'hx-faq-open' : ''}>
+                                    <h3>
+                                        <button
+                                            type="button"
+                                            aria-expanded={open}
+                                            aria-controls={`faq-${index}`}
+                                            onClick={() => setOpenFaq(open ? null : index)}
+                                        >
+                                            {item.question}
+                                            <Plus size={20} />
+                                        </button>
+                                    </h3>
+                                    <p id={`faq-${index}`} hidden={!open}>{item.answer}</p>
                                 </div>
-                            )}
-                        </div>
-                    ))}
-                </div>
-
-            </section>
-
-            {/* Footer */}
-            <footer className="footer">
-                <div className="footer-container">
-                    <div className="footer-brand">
-                        <Link to="/" className="footer-logo" style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', textDecoration: 'none' }}>
-                            <img src="/healix-logo.png" alt="Healix" style={{ height: '3.5rem', width: '3.5rem', filter: themeName === 'dark' ? 'invert(1)' : 'none' }} />
-                            <span style={{ fontSize: '0.65rem', fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', marginTop: '4px', color: 'var(--text-primary)' }}>Healix</span>
-                        </Link>
-                        <p className="footer-tagline">
-                            AI Voice Assistant for Clinics.
-                            Never miss a patient call again.
-                        </p>
+                            );
+                        })}
                     </div>
+                </section>
+            </main>
 
-                    <div className="footer-links">
-                        <div className="footer-column">
-                            <h4 className="footer-heading">Navigation</h4>
-                            {navLinks.map((link) => (
-                                <a key={link.href} href={link.href} className="footer-link">
-                                    {link.label}
-                                </a>
-                            ))}
-                        </div>
-
-                        <div className="footer-column">
-                            <h4 className="footer-heading">Account</h4>
-                            <Link to="/auth" className="footer-link">Sign In</Link>
-                            <Link to="/auth" className="footer-link">Create Account</Link>
-                        </div>
+            <footer className="hx-footer">
+                <div className="hx-wrap">
+                    <div className="hx-footer-cta">
+                        <h2>Let Maya take the next missed call</h2>
+                        <Link to="/auth?mode=signup" className="hx-btn">Get started <ArrowRight size={18} /></Link>
                     </div>
-                </div>
-
-                <div className="footer-bottom">
-                    <p>© {new Date().getFullYear()} Healix.ai. All rights reserved.</p>
+                    <div className="hx-footer-row">
+                        <div>
+                            <Link to="/" className="hx-logo"><Wordmark accent="var(--hx-marigold)" /></Link>
+                            <p>AI voice assistant for clinics.</p>
+                        </div>
+                        <nav aria-label="Footer">
+                            {navLinks.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
+                            <Link to="/auth?mode=signin">Sign in</Link>
+                        </nav>
+                    </div>
+                    <p className="hx-copyright">© {new Date().getFullYear()} Healix.ai. All rights reserved.</p>
                 </div>
             </footer>
         </div>

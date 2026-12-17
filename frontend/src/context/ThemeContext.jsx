@@ -2,40 +2,34 @@ import { createContext, useContext, useState, useEffect } from 'react';
 
 /**
  * THEME CONFIGURATION
- * 
- * Light mode colors from user-provided palette:
- * - Polar Haze: #F5F7FD (backgrounds)
- * - Soft Winter: #FCFCF5 (cards)
- * - Arctic Veil: #FAFBFE (panels)
- * - Pale Custard: #FFFFF8 (highlights)
- * - Egg Shell: #FAFFFF (hover states)
- * - Blanc de Blanc: #F5F6F0 (borders)
+ * Peacock teal surfaces with a marigold secondary accent.
+ * The home page mirrors these values in HomePage.css.
  */
 
 export const themes = {
     dark: {
         name: 'dark',
         // Backgrounds
-        bgPrimary: '#000000',
-        bgSecondary: '#09090b',
-        bgTertiary: '#18181b',
-        bgCard: 'rgba(24, 24, 27, 0.8)',
-        bgCardHover: 'rgba(39, 39, 42, 0.8)',
+        bgPrimary: '#07191d',
+        bgSecondary: '#0b2126',
+        bgTertiary: '#143740',
+        bgCard: 'rgba(14, 40, 46, 0.85)',
+        bgCardHover: 'rgba(20, 55, 64, 0.85)',
         bgInput: 'rgba(255, 255, 255, 0.05)',
 
         // Text
-        textPrimary: '#ffffff',
-        textSecondary: '#a1a1aa',
-        textMuted: '#71717a',
-        textInverse: '#000000',
+        textPrimary: '#eaf4f2',
+        textSecondary: '#a9c0bf',
+        textMuted: '#7f9a99',
+        textInverse: '#07191d',
 
         // Borders
-        border: 'rgba(255, 255, 255, 0.1)',
-        borderHover: 'rgba(255, 255, 255, 0.2)',
+        border: 'rgba(190, 225, 222, 0.16)',
+        borderHover: 'rgba(190, 225, 222, 0.3)',
 
         // Accents (solid colors only)
-        accentPrimary: '#06b6d4', // cyan-500
-        accentSecondary: '#14b8a6', // teal-500
+        accentPrimary: '#2bb3a9',
+        accentSecondary: '#f5b041',
 
         // Status colors
         success: '#22c55e',
@@ -44,38 +38,38 @@ export const themes = {
         warningBg: 'rgba(245, 158, 11, 0.2)',
         error: '#ef4444',
         errorBg: 'rgba(239, 68, 68, 0.2)',
-        info: '#06b6d4',
-        infoBg: 'rgba(6, 182, 212, 0.2)',
+        info: '#2bb3a9',
+        infoBg: 'rgba(43, 179, 169, 0.2)',
 
         // Shadows
         shadow: '0 4px 6px -1px rgba(0, 0, 0, 0.3)',
         shadowLg: '0 10px 15px -3px rgba(0, 0, 0, 0.4)',
-        glow: '0 0 30px rgba(6, 182, 212, 0.3)',
+        glow: '0 0 30px rgba(43, 179, 169, 0.25)',
     },
 
     light: {
         name: 'light',
-        // Backgrounds - Using provided palette
-        bgPrimary: '#FAFBFE',      // Arctic Veil
-        bgSecondary: '#F5F7FD',    // Polar Haze
-        bgTertiary: '#FFFFFF',
-        bgCard: '#FCFCF5',         // Soft Winter
-        bgCardHover: '#FFFFF8',    // Pale Custard
-        bgInput: '#F5F6F0',        // Blanc de Blanc
+        // Backgrounds
+        bgPrimary: '#eef6f4',
+        bgSecondary: '#e3efed',
+        bgTertiary: '#ffffff',
+        bgCard: '#ffffff',
+        bgCardHover: '#f7fbfa',
+        bgInput: '#f1f7f6',
 
         // Text
-        textPrimary: '#18181b',
-        textSecondary: '#52525b',
-        textMuted: '#a1a1aa',
+        textPrimary: '#0c2a2f',
+        textSecondary: '#456061',
+        textMuted: '#5f7978',
         textInverse: '#ffffff',
 
         // Borders
-        border: '#e4e4e7',
-        borderHover: '#d4d4d8',
+        border: '#cfe0de',
+        borderHover: '#b2cac7',
 
         // Accents (solid colors only, darker for light mode)
-        accentPrimary: '#0891b2', // cyan-600
-        accentSecondary: '#0d9488', // teal-600
+        accentPrimary: '#0b7a78',
+        accentSecondary: '#b36b00',
 
         // Status colors
         success: '#16a34a',
@@ -84,13 +78,13 @@ export const themes = {
         warningBg: 'rgba(217, 119, 6, 0.15)',
         error: '#dc2626',
         errorBg: 'rgba(220, 38, 38, 0.15)',
-        info: '#0891b2',
-        infoBg: 'rgba(8, 145, 178, 0.15)',
+        info: '#0b7a78',
+        infoBg: 'rgba(11, 122, 120, 0.14)',
 
         // Shadows
         shadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
         shadowLg: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
-        glow: '0 0 30px rgba(8, 145, 178, 0.2)',
+        glow: '0 0 30px rgba(11, 122, 120, 0.18)',
     }
 };
 

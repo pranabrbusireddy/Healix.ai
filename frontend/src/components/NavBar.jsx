@@ -4,13 +4,14 @@ import { Menu, X, LogOut, Building2, ChevronDown } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import ThemeToggle from './ui/ThemeToggle';
+import Wordmark from './ui/Wordmark';
 
 /**
  * Navigation Bar Component
  * Dynamic location dropdown populated from API
  */
 export default function NavBar() {
-    const { theme, themeName } = useTheme();
+    const { theme } = useTheme();
     const {
         user, logout,
         selectedLocationId, setSelectedLocation,
@@ -50,14 +51,7 @@ export default function NavBar() {
                 <div className="flex justify-between h-20">
                     {/* Logo */}
                     <div className="flex items-center">
-                        <div className="flex flex-col items-center mr-3">
-                            <img
-                                src="/healix-logo.png"
-                                alt="Healix"
-                                className="h-14 w-14"
-                                style={{ filter: themeName === 'dark' ? 'invert(1)' : 'none' }}
-                            />
-                        </div>
+                        <Wordmark accent={theme.accentPrimary} className="text-2xl mr-3" />
 
                         {user && (
                             <div className="hidden md:flex items-center ml-6 gap-2">
