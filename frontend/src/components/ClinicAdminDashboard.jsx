@@ -131,7 +131,10 @@ export default function ClinicAdminDashboard() {
             ? [{ id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle }]
             : []),
         { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-        { id: 'testing', label: 'Testing', icon: TestTube },
+        // Needs a Gemini key in the browser, which the published site must never carry
+        ...(import.meta.env.VITE_GEMINI_API_KEY
+            ? [{ id: 'testing', label: 'Testing', icon: TestTube }]
+            : []),
         { id: 'script', label: 'Voice Script', icon: FileText },
         ...(['org_owner', 'clinic_admin', 'platform_admin'].includes(user?.role)
             ? [{ id: 'billing', label: 'Billing', icon: CreditCard }]
