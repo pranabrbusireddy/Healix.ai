@@ -55,8 +55,8 @@ const features = [
     {
         icon: Link2,
         title: 'Works with your phone line',
-        description: 'Connects to your existing phone system through Twilio.',
-        more: 'Forward missed calls to Maya. Patients keep dialing the clinic number they already know.'
+        description: 'Keep the clinic number your patients already know.',
+        more: 'Your missed calls are forwarded to Maya. Nothing changes for patients.'
     }
 ];
 
@@ -121,7 +121,7 @@ const marqueeItems = [
 const steps = [
     {
         title: 'Connect your phone line',
-        description: 'Link Maya to your clinic\'s Twilio number with a simple setup wizard.'
+        description: 'Sign up, add your clinic number, and forward missed calls to Maya.'
     },
     {
         title: 'Maya answers missed calls',
@@ -157,11 +157,11 @@ const faqItems = [
     },
     {
         question: 'How long does setup take?',
-        answer: 'Most clinics are up and running within an hour. Our setup wizard guides you through connecting your Twilio number and customizing your voice agent.'
+        answer: 'Most clinics are up and running within an hour. Our setup wizard guides you through adding your clinic details and customizing your voice agent.'
     },
     {
         question: 'What phone systems are supported?',
-        answer: 'Maya works with any phone system that can forward calls to a Twilio number. This includes traditional landlines, VoIP systems, and mobile phones.'
+        answer: 'Maya works with any phone system that can forward calls to another number. This includes traditional landlines, VoIP systems, and mobile phones.'
     },
     {
         question: 'Can I customize the responses?',

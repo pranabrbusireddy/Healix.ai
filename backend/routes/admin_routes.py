@@ -1,6 +1,6 @@
 """
 Platform Admin Routes
-Provides clinic management, Twilio number pool, billing overview,
+Provides clinic management, billing overview,
 and onboarding actions for platform_admin users.
 """
 
@@ -10,11 +10,10 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from middleware.auth import require_platform_admin
 from services.supabase_service import get_supabase_service
-from services.twilio_provisioning_service import get_provisioning_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -23,16 +22,6 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 # ------------------------------------------------------------------ #
 # Request Models
 # ------------------------------------------------------------------ #
-
-class PurchaseNumbersRequest(BaseModel):
-    country: str = "US"
-    quantity: int = Field(default=5, ge=1, le=20)
-    areaCode: Optional[str] = None
-
-
-class AssignNumberRequest(BaseModel):
-    poolNumberId: str
-
 
 class UpdatePlanRequest(BaseModel):
     plan: str  # free, starter, professional, enterprise
@@ -61,7 +50,7 @@ async def list_clinics(
     try:
         query = (
             db.client.table("organizations")
-            .select("*, clinic_locations(id, name, twilio_number, agent_key, agent_status)")
+            .select("*, clinic_locations(id, name, maya_number, agent_key, agent_status)")
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)
         )
@@ -183,19 +172,11 @@ async def get_clinic_detail(org_id: str, user: dict = Depends(require_platform_a
 
 @router.post("/clinics/{org_id}/activate")
 async def activate_clinic(org_id: str, request: Request, user: dict = Depends(require_platform_admin)):
-    """
-    Activate a clinic:
-    1. Provision Twilio number for each location (from pool or purchase)
-    2. Generate agent_key per location
-    3. Configure webhooks
-    4. Set org status = 'active'
-    5. Log onboarding events
-    """
+    """Mark a clinic as active. Its phone line is connected separately."""
     db = get_supabase_service()
     if not db or not db.client:
         raise HTTPException(status_code=503, detail="Database unavailable")
 
-    provisioner = get_provisioning_service()
     now = datetime.now(timezone.utc).isoformat()
 
     # Get admin user ID from request body (optional)
@@ -207,45 +188,6 @@ async def activate_clinic(org_id: str, request: Request, user: dict = Depends(re
     admin_user_id = body.get("adminUserId")
 
     try:
-        # Get all locations for this org
-        locations = (
-            db.client.table("clinic_locations")
-            .select("*")
-            .eq("org_id", org_id)
-            .eq("is_active", True)
-            .execute()
-        )
-
-        results = []
-        for loc in locations.data or []:
-            # Skip already-active locations
-            if loc.get("agent_status") == "active" and loc.get("twilio_number"):
-                results.append({
-                    "locationId": loc["id"],
-                    "status": "already_active",
-                    "phoneNumber": loc["twilio_number"],
-                })
-                continue
-
-            try:
-                provision_result = provisioner.provision_for_location(
-                    location_id=loc["id"],
-                    org_id=org_id,
-                    admin_user_id=admin_user_id,
-                )
-                results.append({
-                    "locationId": loc["id"],
-                    "status": "provisioned",
-                    **provision_result,
-                })
-            except Exception as e:
-                logger.error(f"Failed to provision location {loc['id']}: {e}")
-                results.append({
-                    "locationId": loc["id"],
-                    "status": "error",
-                    "error": str(e),
-                })
-
         # Update org status
         db.client.table("organizations").update({
             "status": "active",
@@ -259,11 +201,10 @@ async def activate_clinic(org_id: str, request: Request, user: dict = Depends(re
             "org_id": org_id,
             "event_type": "activated",
             "performed_by": admin_user_id,
-            "details": {"locations_provisioned": len(results)},
             "created_at": now,
         }).execute()
 
-        return {"success": True, "results": results}
+        return {"success": True}
 
     except Exception as e:
         logger.error(f"Activation failed for org {org_id}: {e}", exc_info=True)
@@ -351,127 +292,6 @@ async def reactivate_clinic(org_id: str, request: Request, user: dict = Depends(
     except Exception as e:
         logger.error(f"Reactivate failed for org {org_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Reactivation failed")
-
-
-# ------------------------------------------------------------------ #
-# Twilio Number Pool
-# ------------------------------------------------------------------ #
-
-@router.get("/twilio/pool")
-async def get_twilio_pool(user: dict = Depends(require_platform_admin)):
-    """Get all numbers in the Twilio pool with status summary."""
-    provisioner = get_provisioning_service()
-
-    try:
-        numbers = provisioner.get_pool_numbers()
-        status = provisioner.get_pool_status()
-        return {"numbers": numbers, **status}
-    except Exception as e:
-        logger.error(f"Failed to get Twilio pool: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to load Twilio pool")
-
-
-@router.post("/twilio/pool/purchase")
-async def purchase_numbers_to_pool(body: PurchaseNumbersRequest, user: dict = Depends(require_platform_admin)):
-    """Purchase numbers from Twilio and add to the pool."""
-    provisioner = get_provisioning_service()
-
-    try:
-        purchased = provisioner.purchase_numbers_to_pool(
-            country=body.country,
-            quantity=body.quantity,
-            area_code=body.areaCode,
-        )
-        return {
-            "success": True,
-            "purchased": len(purchased),
-            "numbers": purchased,
-        }
-    except Exception as e:
-        logger.error(f"Failed to purchase numbers: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.get("/twilio/search")
-async def search_twilio_numbers(
-    user: dict = Depends(require_platform_admin),
-    country: str = "US",
-    area_code: Optional[str] = None,
-    limit: int = 10,
-):
-    """Search for available Twilio numbers without purchasing."""
-    provisioner = get_provisioning_service()
-
-    try:
-        numbers = provisioner.search_available_numbers(
-            country=country,
-            area_code=area_code,
-            limit=limit,
-        )
-        return {"numbers": numbers}
-    except Exception as e:
-        logger.error(f"Number search failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.post("/twilio/assign/{location_id}")
-async def assign_number_to_location(location_id: str, body: AssignNumberRequest, user: dict = Depends(require_platform_admin)):
-    """Manually assign a pool number to a specific location."""
-    db = get_supabase_service()
-    provisioner = get_provisioning_service()
-
-    if not db or not db.client:
-        raise HTTPException(status_code=503, detail="Database unavailable")
-
-    now = datetime.now(timezone.utc).isoformat()
-
-    try:
-        # Get pool number
-        pool_result = (
-            db.client.table("twilio_number_pool")
-            .select("*")
-            .eq("id", body.poolNumberId)
-            .eq("status", "available")
-            .single()
-            .execute()
-        )
-        if not pool_result.data:
-            raise HTTPException(status_code=404, detail="Number not found or already assigned")
-
-        pool_number = pool_result.data
-        agent_key = provisioner.generate_agent_key()
-
-        # Configure webhook
-        provisioner.configure_webhook(pool_number["twilio_sid"], agent_key)
-
-        # Update pool entry
-        db.client.table("twilio_number_pool").update({
-            "status": "assigned",
-            "assigned_to_location": location_id,
-            "assigned_at": now,
-        }).eq("id", body.poolNumberId).execute()
-
-        # Update location
-        db.client.table("clinic_locations").update({
-            "twilio_number": pool_number["phone_number"],
-            "twilio_number_sid": pool_number["twilio_sid"],
-            "agent_key": agent_key,
-            "webhook_configured": True,
-            "agent_status": "active",
-            "updated_at": now,
-        }).eq("id", location_id).execute()
-
-        return {
-            "success": True,
-            "phoneNumber": pool_number["phone_number"],
-            "agentKey": agent_key,
-        }
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Number assignment failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Assignment failed")
 
 
 # ------------------------------------------------------------------ #

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../services/supabaseClient';
+import { LANGUAGES, applyLanguages, languageNames } from '../config/languages';
 import {
     Sparkles,
     Mic,
@@ -24,19 +25,23 @@ const VOICE_OPTIONS = [
 
 const MIN_INSTRUCTION_LENGTH = 100;
 
-const LANGUAGE_OPTIONS = [
-    { code: 'en', label: 'English', locked: true },
-    { code: 'hi', label: 'Hindi' },
-    { code: 'te', label: 'Telugu' },
-    { code: 'ta', label: 'Tamil' },
-    { code: 'mr', label: 'Marathi' },
-    { code: 'kn', label: 'Kannada' },
+const PHONE_LINES = [
+    { value: 'jio', label: 'Jio mobile' },
+    { value: 'airtel', label: 'Airtel mobile' },
+    { value: 'other_mobile', label: 'Other mobile (Vi, BSNL…)' },
+    { value: 'landline', label: 'Landline or office phone system' },
 ];
+
+// Same rule as normalize_indian_phone in backend/routes/onboarding_routes.py
+const isIndianPhone = (value) => {
+    const digits = value.replace(/\D/g, '').replace(/^(91(?=\d{10}$)|0(?=\d{10}$))/, '');
+    return /^[2-9]\d{9}$/.test(digits);
+};
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 export default function OnboardingWizard({ orgId, locationId, clinicName, onComplete }) {
-    const { user } = useAuth();
+    const { authenticatedFetch } = useAuth();
     const { theme } = useTheme();
 
     const [step, setStep] = useState(1);
@@ -44,13 +49,17 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
     const [loading, setLoading] = useState(true);
     const [activating, setActivating] = useState(false);
     const [error, setError] = useState(null);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [showFullPrompt, setShowFullPrompt] = useState(false);
 
     // Voice config state
     const [systemInstruction, setSystemInstruction] = useState('');
     const [defaultInstruction, setDefaultInstruction] = useState('');
     const [voiceName, setVoiceName] = useState('Kore');
-    const [supportedLanguages, setSupportedLanguages] = useState(['en']);
+    const [supportedLanguages, setSupportedLanguages] = useState(['en', 'hi']);
+
+    const [details, setDetails] = useState({ phone: '', phoneLine: '', city: '', state: '', numLocations: 1 });
+    const setDetail = (name, value) => setDetails(prev => ({ ...prev, [name]: value }));
 
     useEffect(() => {
         loadSpecialtyData();
@@ -73,7 +82,7 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
             // Get specialty config
             const { data: specData, error: specErr } = await supabase
                 .from('specialty_configs')
-                .select('display_name, description, chief_complaints, sample_reasons, voice_prompt_template')
+                .select('display_name, description, voice_prompt_template')
                 .eq('specialty_key', specialtyKey)
                 .single();
 
@@ -90,44 +99,42 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
             const filled = template
                 .replace(/\{clinic_name\}/g, orgData?.name || clinicName || 'our clinic')
                 .replace(/\{location_suffix\}/g, '');
-            setSystemInstruction(filled);
+            setSystemInstruction(applyLanguages(filled, supportedLanguages));
             setDefaultInstruction(filled);
         } catch (err) {
             console.error('Error loading specialty data:', err);
-            setError('Failed to load clinic configuration. Please refresh the page.');
+            setLoadFailed(true);
         } finally {
             setLoading(false);
         }
     };
 
     const handleResetToDefault = () => {
-        setSystemInstruction(defaultInstruction);
+        setSystemInstruction(applyLanguages(defaultInstruction, supportedLanguages));
     };
 
     const toggleLanguage = (code) => {
         if (code === 'en') return; // English cannot be unchecked
-        setSupportedLanguages(prev =>
-            prev.includes(code) ? prev.filter(c => c !== code) : [...prev, code]
-        );
+        const next = supportedLanguages.includes(code)
+            ? supportedLanguages.filter(c => c !== code)
+            : [...supportedLanguages, code];
+        setSupportedLanguages(next);
+        setSystemInstruction(applyLanguages(systemInstruction, next));
     };
 
     const handleActivate = async () => {
         setActivating(true);
         setError(null);
         try {
-            const { data: { session } } = await supabase.auth.getSession();
-            const res = await fetch(`${API_BASE}/api/onboarding/complete`, {
+            const res = await authenticatedFetch(`${API_BASE}/api/onboarding/complete`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': session?.access_token ? `Bearer ${session.access_token}` : '',
-                },
                 body: JSON.stringify({
                     voiceConfig: {
                         systemInstruction,
                         voiceName,
                         supportedLanguages,
                     },
+                    clinicDetails: details,
                     orgId,
                     locationId,
                 }),
@@ -135,13 +142,16 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
 
             if (!res.ok) {
                 const errData = await res.json().catch(() => ({}));
-                throw new Error(errData.detail || `Activation failed (${res.status})`);
+                // FastAPI sends a list when a field is invalid, and a string otherwise
+                throw new Error(typeof errData.detail === 'string'
+                    ? errData.detail
+                    : 'Please check your clinic details and try again.');
             }
 
             onComplete();
         } catch (err) {
             console.error('Activation error:', err);
-            setError(err.message || 'Failed to activate clinic. Please try again.');
+            setError(err.message || 'Could not save your setup. Please try again.');
         } finally {
             setActivating(false);
         }
@@ -149,7 +159,10 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
 
     const isInstructionValid = systemInstruction.trim().length >= MIN_INSTRUCTION_LENGTH;
 
+    const detailsValid = isIndianPhone(details.phone) && details.phoneLine && details.city.trim() && details.state.trim();
+
     const canProceed = () => {
+        if (step === 1) return detailsValid;
         if (step === 2) return isInstructionValid;
         return true;
     };
@@ -165,17 +178,33 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
         );
     }
 
+    if (loadFailed) {
+        return (
+            <div className="min-h-[60vh] flex items-center justify-center text-center px-4">
+                <div>
+                    <p className="mb-4" style={{ color: theme.textPrimary }}>We couldn&apos;t load your clinic setup.</p>
+                    <button
+                        onClick={() => window.location.reload()}
+                        className="px-5 py-3 rounded-xl font-semibold"
+                        style={{ background: theme.accentPrimary, color: 'white' }}
+                    >
+                        Try again
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
+    const fieldStyle = {
+        background: theme.bgPrimary,
+        color: theme.textPrimary,
+        border: `1px solid ${theme.border}`,
+    };
+
     const cardStyle = {
         background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.9)',
         border: `1px solid ${theme.name === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'}`,
     };
-
-    const chiefComplaints = Array.isArray(specialtyData?.chief_complaints)
-        ? specialtyData.chief_complaints
-        : [];
-    const sampleReasons = Array.isArray(specialtyData?.sample_reasons)
-        ? specialtyData.sample_reasons
-        : [];
 
     return (
         <div className="max-w-2xl mx-auto px-4 py-6 md:py-10">
@@ -245,67 +274,102 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
                         </div>
                     </div>
 
-                    {/* Chief Complaints Preview */}
-                    {chiefComplaints.length > 0 && (
-                        <div className="p-5 rounded-2xl" style={cardStyle}>
-                            <h3 className="font-semibold mb-3" style={{ color: theme.textPrimary }}>
-                                Common Patient Concerns
-                            </h3>
-                            <p className="text-sm mb-3" style={{ color: theme.textMuted }}>
-                                Maya will be trained to handle these types of inquiries:
+                    {/* Clinic details */}
+                    <div className="p-5 rounded-2xl space-y-4" style={cardStyle}>
+                        <div>
+                            <label htmlFor="clinic-phone" className="font-semibold block mb-1" style={{ color: theme.textPrimary }}>
+                                Clinic phone number
+                            </label>
+                            <p className="text-sm mb-2" style={{ color: theme.textMuted }}>
+                                The number your patients already call. You keep it.
                             </p>
-                            <div className="flex flex-wrap gap-2">
-                                {chiefComplaints.slice(0, 6).map((complaint, i) => (
-                                    <span
-                                        key={i}
-                                        className="text-sm px-3 py-1.5 rounded-full"
-                                        style={{
-                                            background: theme.name === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
-                                            color: theme.textPrimary,
-                                        }}
-                                    >
-                                        {typeof complaint === 'string' ? complaint : complaint}
-                                    </span>
-                                ))}
-                                {chiefComplaints.length > 6 && (
-                                    <span className="text-sm px-3 py-1.5" style={{ color: theme.textMuted }}>
-                                        +{chiefComplaints.length - 6} more
-                                    </span>
-                                )}
+                            <input
+                                id="clinic-phone"
+                                type="tel"
+                                autoComplete="tel"
+                                value={details.phone}
+                                onChange={e => setDetail('phone', e.target.value)}
+                                placeholder="98765 43210"
+                                className="w-full px-4 py-3 rounded-lg focus:outline-none focus:ring-2"
+                                style={fieldStyle}
+                            />
+                            {details.phone.length > 0 && !isIndianPhone(details.phone) && (
+                                <p className="text-sm mt-1.5" style={{ color: theme.textMuted }}>
+                                    Enter 10 digits. For a landline, include the STD code.
+                                </p>
+                            )}
+                        </div>
+                        <div>
+                            <label htmlFor="phone-line" className="font-semibold block mb-2" style={{ color: theme.textPrimary }}>
+                                What kind of line is it?
+                            </label>
+                            <select
+                                id="phone-line"
+                                value={details.phoneLine}
+                                onChange={e => setDetail('phoneLine', e.target.value)}
+                                className="w-full px-4 py-3 rounded-lg focus:outline-none focus:ring-2"
+                                style={fieldStyle}
+                            >
+                                <option value="">Choose one</option>
+                                {PHONE_LINES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
+                            </select>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label htmlFor="clinic-city" className="font-semibold block mb-2" style={{ color: theme.textPrimary }}>City</label>
+                                <input
+                                    id="clinic-city"
+                                    value={details.city}
+                                    maxLength={100}
+                                    onChange={e => setDetail('city', e.target.value)}
+                                    placeholder="Hyderabad"
+                                    className="w-full px-4 py-3 rounded-lg focus:outline-none focus:ring-2"
+                                    style={fieldStyle}
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="clinic-state" className="font-semibold block mb-2" style={{ color: theme.textPrimary }}>State</label>
+                                <input
+                                    id="clinic-state"
+                                    value={details.state}
+                                    maxLength={100}
+                                    onChange={e => setDetail('state', e.target.value)}
+                                    placeholder="Telangana"
+                                    className="w-full px-4 py-3 rounded-lg focus:outline-none focus:ring-2"
+                                    style={fieldStyle}
+                                />
                             </div>
                         </div>
-                    )}
-
-                    {/* Sample Reasons */}
-                    {sampleReasons.length > 0 && (
-                        <div className="p-5 rounded-2xl" style={cardStyle}>
-                            <h3 className="font-semibold mb-3" style={{ color: theme.textPrimary }}>
-                                Sample Visit Reasons
-                            </h3>
-                            <div className="flex flex-wrap gap-2">
-                                {sampleReasons.map((reason, i) => (
-                                    <span
-                                        key={i}
-                                        className="text-sm px-3 py-1.5 rounded-lg font-medium"
-                                        style={{
-                                            background: `${theme.accentPrimary}12`,
-                                            color: theme.accentPrimary,
-                                        }}
-                                    >
-                                        {reason}
-                                    </span>
-                                ))}
-                            </div>
+                        <div>
+                            <label htmlFor="clinic-locations" className="font-semibold block mb-2" style={{ color: theme.textPrimary }}>
+                                How many locations do you have?
+                            </label>
+                            <select
+                                id="clinic-locations"
+                                value={details.numLocations}
+                                onChange={e => setDetail('numLocations', Number(e.target.value))}
+                                className="w-full px-4 py-3 rounded-lg focus:outline-none focus:ring-2"
+                                style={fieldStyle}
+                            >
+                                {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}
+                                <option value={5}>5 or more</option>
+                            </select>
+                            {details.numLocations > 1 && (
+                                <p className="text-sm mt-1.5" style={{ color: theme.textMuted }}>
+                                    You&apos;re setting up the first one now. The Healix team will help you add the others.
+                                </p>
+                            )}
                         </div>
-                    )}
+                    </div>
 
                     {/* Next Button */}
                     <button
                         onClick={() => setStep(2)}
-                        className="w-full py-3.5 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all duration-200 hover:opacity-90"
+                        disabled={!canProceed()}
+                        className="w-full py-3.5 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all duration-200 hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                         style={{ background: theme.accentPrimary, color: 'white' }}
                     >
-                        Configure Voice Agent
+                        Next: choose Maya&apos;s voice
                         <ArrowRight size={18} />
                     </button>
                 </div>
@@ -322,10 +386,10 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
                             <Mic size={28} style={{ color: theme.accentPrimary }} />
                         </div>
                         <h1 className="text-2xl font-bold mb-2" style={{ color: theme.textPrimary }}>
-                            Voice Agent Setup
+                            How Maya sounds
                         </h1>
                         <p style={{ color: theme.textMuted }}>
-                            Customize how Maya speaks with your patients.
+                            Choose a voice and the languages your patients speak.
                         </p>
                     </div>
 
@@ -386,22 +450,23 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
                             Languages your patients speak
                         </label>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                            {LANGUAGE_OPTIONS.map(lang => {
+                            {LANGUAGES.map(lang => {
                                 const checked = supportedLanguages.includes(lang.code);
+                                const locked = lang.code === 'en';
                                 return (
                                     <label
                                         key={lang.code}
                                         className="flex items-center gap-2.5 p-2.5 rounded-lg cursor-pointer transition-all duration-200"
                                         style={{
                                             background: checked ? `${theme.accentPrimary}10` : 'transparent',
-                                            opacity: lang.locked ? 0.7 : 1,
-                                            cursor: lang.locked ? 'default' : 'pointer',
+                                            opacity: locked ? 0.7 : 1,
+                                            cursor: locked ? 'default' : 'pointer',
                                         }}
                                     >
                                         <input
                                             type="checkbox"
                                             checked={checked}
-                                            disabled={lang.locked}
+                                            disabled={locked}
                                             onChange={() => toggleLanguage(lang.code)}
                                             className="w-4 h-4 rounded accent-current"
                                             style={{ accentColor: theme.accentPrimary }}
@@ -416,10 +481,13 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
                     </div>
 
                     {/* System Instruction */}
-                    <div className="p-5 rounded-2xl" style={cardStyle}>
-                        <div className="flex items-center justify-between mb-3">
-                            <label className="font-semibold" style={{ color: theme.textPrimary }}>
-                                Voice Prompt
+                    <details className="p-5 rounded-2xl" style={cardStyle}>
+                        <summary className="font-semibold cursor-pointer" style={{ color: theme.textPrimary }}>
+                            Advanced: edit Maya&apos;s script
+                        </summary>
+                        <div className="flex items-center justify-between mt-4 mb-3">
+                            <label htmlFor="voice-script" className="font-semibold" style={{ color: theme.textPrimary }}>
+                                Maya&apos;s script
                             </label>
                             <button
                                 onClick={handleResetToDefault}
@@ -437,6 +505,7 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
                             This is the instruction Maya follows when answering calls. You can customize it for your clinic.
                         </p>
                         <textarea
+                            id="voice-script"
                             value={systemInstruction}
                             onChange={e => setSystemInstruction(e.target.value)}
                             rows={10}
@@ -466,7 +535,7 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
                                 {systemInstruction.trim().length} / {MIN_INSTRUCTION_LENGTH} min
                             </span>
                         </div>
-                    </div>
+                    </details>
 
                     {/* Navigation */}
                     <div className="flex gap-3">
@@ -491,7 +560,7 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
                                 cursor: canProceed() ? 'pointer' : 'not-allowed',
                             }}
                         >
-                            Review & Activate
+                            Review
                             <ArrowRight size={18} />
                         </button>
                     </div>
@@ -509,10 +578,10 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
                             <CheckCircle size={28} style={{ color: '#16a34a' }} />
                         </div>
                         <h1 className="text-2xl font-bold mb-2" style={{ color: theme.textPrimary }}>
-                            Ready to Activate
+                            Check your setup
                         </h1>
                         <p style={{ color: theme.textMuted }}>
-                            Review your settings and activate your clinic.
+                            You can finish now. Maya starts answering once we connect your phone line.
                         </p>
                     </div>
 
@@ -542,9 +611,33 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
                         </div>
                         <div style={{ borderTop: `1px solid ${theme.name === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'}` }} />
 
+                        <div className="flex justify-between items-start gap-4">
+                            <span className="text-sm font-medium" style={{ color: theme.textMuted }}>Languages</span>
+                            <span className="font-semibold text-right" style={{ color: theme.textPrimary }}>
+                                {languageNames(supportedLanguages).join(', ')}
+                            </span>
+                        </div>
+                        <div style={{ borderTop: `1px solid ${theme.name === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'}` }} />
+
+                        <div className="flex justify-between items-start gap-4">
+                            <span className="text-sm font-medium" style={{ color: theme.textMuted }}>Phone</span>
+                            <span className="font-semibold text-right" style={{ color: theme.textPrimary }}>
+                                {details.phone} ({PHONE_LINES.find(l => l.value === details.phoneLine)?.label})
+                            </span>
+                        </div>
+                        <div style={{ borderTop: `1px solid ${theme.name === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'}` }} />
+
+                        <div className="flex justify-between items-start gap-4">
+                            <span className="text-sm font-medium" style={{ color: theme.textMuted }}>City</span>
+                            <span className="font-semibold text-right" style={{ color: theme.textPrimary }}>
+                                {details.city}, {details.state}
+                            </span>
+                        </div>
+                        <div style={{ borderTop: `1px solid ${theme.name === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'}` }} />
+
                         <div>
                             <span className="text-sm font-medium block mb-2" style={{ color: theme.textMuted }}>
-                                Voice Prompt Preview
+                                Maya&apos;s script
                             </span>
                             <p
                                 className="text-sm rounded-lg p-3 font-mono whitespace-pre-wrap"
@@ -612,12 +705,12 @@ export default function OnboardingWizard({ orgId, locationId, clinicName, onComp
                             {activating ? (
                                 <>
                                     <Loader2 size={18} className="animate-spin" />
-                                    Activating...
+                                    Saving...
                                 </>
                             ) : (
                                 <>
                                     <CheckCircle size={18} />
-                                    Activate My Clinic
+                                    Finish setup
                                 </>
                             )}
                         </button>

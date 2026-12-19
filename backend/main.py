@@ -20,7 +20,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 try:
     from backend.routes.stripe_routes import router as stripe_router
-    from backend.routes.twilio_routes import router as twilio_router
     from backend.routes.registration_routes import router as registration_router
     from backend.routes.org_routes import router as org_router
     from backend.routes.admin_routes import router as admin_router
@@ -31,7 +30,6 @@ try:
     from backend.routes.analytics_routes import router as analytics_router
 except ImportError:
     from routes.stripe_routes import router as stripe_router
-    from routes.twilio_routes import router as twilio_router
     from routes.registration_routes import router as registration_router
     from routes.org_routes import router as org_router
     from routes.admin_routes import router as admin_router
@@ -85,7 +83,6 @@ app.add_middleware(
 
 # ---- Routers ----
 app.include_router(stripe_router)
-app.include_router(twilio_router, prefix="/api")
 app.include_router(registration_router, prefix="/api")
 app.include_router(org_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")

@@ -5,11 +5,13 @@ Creates auth user + organization + default location + default voice config + use
 All in one atomic backend call — no frontend Supabase auth needed.
 """
 
+import asyncio
 import os
 import re
 import logging
 import traceback
 import random
+import secrets
 from datetime import datetime, timezone, timedelta
 
 import httpx
@@ -80,14 +82,26 @@ async def register_clinic(request: Request, body: RegisterRequest):
     if not supa_url or not supa_service_key:
         raise HTTPException(status_code=503, detail="Server configuration error")
 
-    slug = _slugify(body.clinicName)
-    if not slug:
-        raise HTTPException(status_code=400, detail="Invalid clinic name")
+    body.email = body.email.strip().lower()
+    body.clinicName = body.clinicName.strip()
+    if not body.clinicName:
+        raise HTTPException(status_code=400, detail="Clinic name is required")
+    # Many clinics share a name, and names in Indian scripts have no a-z characters,
+    # so a random ending keeps every slug unique and non-empty.
+    slug = f"{_slugify(body.clinicName)[:90] or 'clinic'}-{secrets.token_hex(3)}"
 
     if len(body.password) < 6:
         raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
 
+    specialty = (
+        db.client.table("specialty_configs").select("specialty_key")
+        .eq("specialty_key", body.specialty).eq("is_active", True).execute()
+    )
+    if not specialty.data:
+        raise HTTPException(status_code=400, detail="Please choose a specialty from the list")
+
     auth_user_id = None
+    org_id = None
 
     try:
         # 1. Create auth user via Supabase Admin API
@@ -206,32 +220,28 @@ async def register_clinic(request: Request, body: RegisterRequest):
 
         profile_result = db.client.table("users").insert(user_row).execute()
         if not profile_result.data:
-            logger.error(f"User profile insert returned no data for {body.email}")
+            raise RuntimeError("User profile insert returned no data")
 
-        # 8. Generate OTP and send verification email
-        _secure_random = random.SystemRandom()
-        otp_code = str(_secure_random.randint(100000, 999999))
-        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
+        # 8. Send a verification code, only when email verification is switched on
+        if os.getenv("EMAIL_VERIFICATION_ENABLED", "false").lower() == "true":
+            _secure_random = random.SystemRandom()
+            otp_code = str(_secure_random.randint(100000, 999999))
+            expires_at = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
 
-        db.client.table("email_verification_codes").insert({
-            "email": body.email,
-            "code": otp_code,
-            "attempts": 0,
-            "max_attempts": 5,
-            "expires_at": expires_at,
-        }).execute()
+            db.client.table("email_verification_codes").insert({
+                "email": body.email,
+                "code": otp_code,
+                "attempts": 0,
+                "max_attempts": 5,
+                "expires_at": expires_at,
+            }).execute()
 
-        sendgrid_key = os.getenv("SENDGRID_API_KEY", "").strip()
-        if not sendgrid_key:
-            logger.warning("Email verification disabled — SENDGRID_API_KEY not set")
-        else:
-            try:
-                email_svc = get_email_service()
-                send_result = email_svc.send_verification_email(body.email, otp_code)
-                if not send_result.get("success"):
-                    logger.error(f"Failed to send verification email to {body.email}: {send_result}")
-            except Exception as e:
-                logger.error(f"SendGrid error during registration for {body.email}: {e}")
+            send_result = await asyncio.to_thread(
+                get_email_service().send_verification_email, body.email, otp_code
+            )
+            if not send_result.get("success"):
+                # The account exists; the verification screen can send another code
+                logger.error(f"Verification email failed for new org {org_id}")
 
         logger.info(f"Registration complete for {body.clinicName} — user: {body.email}")
 
@@ -250,7 +260,15 @@ async def register_clinic(request: Request, body: RegisterRequest):
     except Exception as e:
         logger.error(f"Registration failed: {e}", exc_info=True)
 
-        # Clean up the auth user if org/profile creation failed
+        # Undo what this request created, so the clinic can simply try again.
+        # Deleting the org also removes its location, voice config and events.
+        if org_id:
+            try:
+                db.client.table("users").delete().eq("org_id", org_id).execute()
+                db.client.table("organizations").delete().eq("id", org_id).execute()
+            except Exception as cleanup_err:
+                logger.error(f"Failed to clean up org {org_id}: {cleanup_err}")
+
         if auth_user_id:
             try:
                 async with httpx.AsyncClient() as client:
@@ -266,9 +284,4 @@ async def register_clinic(request: Request, body: RegisterRequest):
             except Exception as cleanup_err:
                 logger.error(f"Failed to clean up auth user: {cleanup_err}")
 
-        if "duplicate" in str(e).lower() or "unique" in str(e).lower():
-            raise HTTPException(
-                status_code=409,
-                detail="A clinic with this name already exists. Please choose a different name.",
-            )
         raise HTTPException(status_code=500, detail="Registration failed. Please try again.")

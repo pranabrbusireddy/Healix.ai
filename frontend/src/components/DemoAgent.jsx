@@ -44,7 +44,7 @@ WHAT YOU KNOW:
 
 4. HOW IT WORKS:
    - Sign up and register your clinic on Healix.ai
-   - Connect Maya to your clinic's phone system via Twilio
+   - Connect Maya to your clinic's phone line
    - Maya greets callers, asks their preferred language, and collects information
    - View all inquiries in your secure admin dashboard
    - Receive instant email notifications for new patient inquiries

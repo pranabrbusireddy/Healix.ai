@@ -206,7 +206,6 @@ async def get_prescription_pdf_public(request: Request, prescription_id: str, to
     """
     Public PDF endpoint for WhatsApp media delivery.
     Validates a short-lived HMAC token (5-minute TTL) instead of auth.
-    Twilio fetches this URL when delivering a media message.
     """
     if not WhatsAppService.verify_pdf_token(prescription_id, token):
         raise HTTPException(status_code=403, detail="Invalid or expired token")

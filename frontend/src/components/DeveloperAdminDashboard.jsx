@@ -8,7 +8,6 @@ const AnalyticsDashboard = React.lazy(() => import('./AnalyticsDashboard'));
 import VoiceScriptEditor from './VoiceScriptEditor';
 import SecurityLogs from './SecurityLogs';
 import ClinicManagement from './admin/ClinicManagement';
-import TwilioNumberPool from './admin/TwilioNumberPool';
 import BillingOverview from './admin/BillingOverview';
 import CallLogsTab from './CallLogsTab';
 import {
@@ -44,7 +43,6 @@ export default function DeveloperAdminDashboard() {
     const tabs = [
         { id: 'overview', label: 'Overview', icon: LayoutDashboard },
         { id: 'clinic-management', label: 'Clinics', icon: Building2 },
-        { id: 'twilio-numbers', label: 'Twilio Numbers', icon: Phone },
         { id: 'billing', label: 'Billing', icon: CreditCard },
         { id: 'call-logs', label: 'Call Logs', icon: Phone },
         { id: 'clinic-data', label: 'Location Data', icon: Users },
@@ -270,15 +268,6 @@ export default function DeveloperAdminDashboard() {
                         </div>
                     )}
 
-                    {activeTab === 'twilio-numbers' && (
-                        <div>
-                            <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
-                                Twilio Number Pool
-                            </h2>
-                            <TwilioNumberPool />
-                        </div>
-                    )}
-
                     {activeTab === 'billing' && (
                         <div>
                             <h2 className="text-xl font-bold mb-4" style={{ color: theme.textPrimary }}>
@@ -428,8 +417,6 @@ export default function DeveloperAdminDashboard() {
                                         <div className="space-y-2">
                                             <ServiceStatus name="Supabase Database" status="operational" theme={theme} />
                                             <ServiceStatus name="Gemini API" status="operational" theme={theme} />
-                                            <ServiceStatus name="SendGrid Email" status="operational" theme={theme} />
-                                            <ServiceStatus name="Twilio Voice" status="operational" theme={theme} />
                                         </div>
                                     </div>
                                 </div>

@@ -1,10 +1,10 @@
 """
-Gemini Live API Bridge for Twilio Media Streams
-Handles bidirectional audio streaming between Twilio and Google Gemini Live API.
+Gemini Live API Bridge for Phone Calls
+Handles bidirectional audio streaming between a phone call and Google Gemini Live API.
 
 Audio Flow:
-  Twilio (μ-law 8kHz mono) → decode → upsample → PCM 16kHz → Gemini
-  Gemini (PCM 24kHz) → downsample → encode → μ-law 8kHz → Twilio
+  Phone (μ-law 8kHz mono) → decode → upsample → PCM 16kHz → Gemini
+  Gemini (PCM 24kHz) → downsample → encode → μ-law 8kHz → Phone
 """
 
 import os
@@ -29,7 +29,7 @@ GEMINI_TEXT_MODEL = "gemini-2.5-flash"
 
 
 class AudioConverter:
-    """Converts audio between Twilio μ-law 8kHz and Gemini PCM formats."""
+    """Converts audio between phone μ-law 8kHz and Gemini PCM formats."""
 
     @staticmethod
     def mulaw_to_pcm16k(mulaw_bytes: bytes) -> bytes:
@@ -94,7 +94,7 @@ async def extract_patient_data_from_transcript(
         transcript: List of transcript entries with role and text.
         api_key: Gemini API key.
         extraction_prompt_template: Optional specialty-specific extraction prompt.
-            Must contain {transcript_text} placeholder.
+            The transcript is added after it.
     """
     if not transcript:
         return {}
@@ -103,8 +103,11 @@ async def extract_patient_data_from_transcript(
         f"[{t.get('role', 'unknown')}] {t.get('text', '')}" for t in transcript
     )
 
-    template = extraction_prompt_template or DEFAULT_EXTRACTION_PROMPT
-    prompt = template.format(transcript_text=transcript_text)
+    if extraction_prompt_template:
+        # Specialty templates are plain text and don't include the transcript themselves
+        prompt = f"{extraction_prompt_template}\n\nTRANSCRIPT:\n{transcript_text}"
+    else:
+        prompt = DEFAULT_EXTRACTION_PROMPT.format(transcript_text=transcript_text)
 
     try:
         client = genai.Client(api_key=api_key)
@@ -117,6 +120,8 @@ async def extract_patient_data_from_transcript(
         raw = re.sub(r"^```(?:json)?\s*", "", raw)
         raw = re.sub(r"\s*```$", "", raw)
         data = json.loads(raw)
+        if not data.get("phoneNumber"):
+            data["phoneNumber"] = data.get("phone") or ""
         # Only return if we have at least a name
         if data.get("firstName"):
             logger.info(f"Extracted patient data: {list(k for k,v in data.items() if v)}")
@@ -204,11 +209,11 @@ async def score_call_quality(
 
 class GeminiLiveBridge:
     """
-    Bridges Twilio Media Streams with Gemini Live API.
+    Bridges a phone call's audio with Gemini Live API.
 
     Lifecycle:
       1. connect()        — opens Gemini Live session + triggers greeting
-      2. send_audio()     — called per Twilio media event
+      2. send_audio()     — called per audio chunk from the caller
       3. start_receiving()— spawns background task that reads Gemini responses
       4. close()          — tears down both sides
     """
@@ -277,7 +282,7 @@ class GeminiLiveBridge:
         logger.info(f"[{self.clinic_id}] Sent greeting trigger to Gemini")
 
     async def send_audio(self, mulaw_base64: str) -> None:
-        """Accept a base64-encoded μ-law chunk from Twilio and forward to Gemini."""
+        """Accept a base64-encoded μ-law chunk from the caller and forward to Gemini."""
         if not self.session or not self._running:
             return
 
@@ -302,13 +307,13 @@ class GeminiLiveBridge:
             # Session died — stop sending
             self._running = False
 
-    async def start_receiving(self, send_to_twilio: Callable) -> None:
+    async def start_receiving(self, send_to_caller: Callable) -> None:
         """Spawn a background task that reads Gemini responses."""
         self._receive_task = asyncio.create_task(
-            self._receive_loop(send_to_twilio)
+            self._receive_loop(send_to_caller)
         )
 
-    async def _receive_loop(self, send_to_twilio: Callable) -> None:
+    async def _receive_loop(self, send_to_caller: Callable) -> None:
         """Main loop reading from Gemini and dispatching audio.
 
         receive() exits after each turn_complete, so we re-enter the
@@ -327,7 +332,7 @@ class GeminiLiveBridge:
 
                         if msg.server_content:
                             await self._handle_server_content(
-                                msg.server_content, send_to_twilio
+                                msg.server_content, send_to_caller
                             )
 
                 except asyncio.CancelledError:
@@ -356,7 +361,7 @@ class GeminiLiveBridge:
     async def _handle_server_content(
         self,
         content: types.LiveServerContent,
-        send_to_twilio: Callable,
+        send_to_caller: Callable,
     ) -> None:
         """Process model turn parts (audio and/or text)."""
         if not content.model_turn:
@@ -365,14 +370,14 @@ class GeminiLiveBridge:
             return
 
         for part in content.model_turn.parts:
-            # Audio response → convert and send to Twilio
+            # Audio response → convert and send to the caller
             if part.inline_data and part.inline_data.data:
                 try:
                     mulaw_bytes = self.converter.pcm24k_to_mulaw8k(
                         part.inline_data.data
                     )
                     mulaw_b64 = base64.b64encode(mulaw_bytes).decode("ascii")
-                    await send_to_twilio(mulaw_b64)
+                    await send_to_caller(mulaw_b64)
                 except Exception as e:
                     logger.error(f"[{self.clinic_id}] Audio conversion error: {e}")
 

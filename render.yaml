@@ -13,10 +13,6 @@ services:
         value: https://healix-api.onrender.com
       - key: EMAIL_VERIFICATION_ENABLED
         value: "false"
-      - key: SENDGRID_FROM_EMAIL
-        value: noreply@healix.ai
-      - key: TWILIO_VALIDATE_SIGNATURES
-        value: "true"
       # All secrets must be set manually in Render dashboard
       - key: GEMINI_API_KEY
         sync: false
@@ -28,11 +24,15 @@ services:
         sync: false
       - key: SUPABASE_JWT_SECRET
         sync: false
-      - key: TWILIO_ACCOUNT_SID
+      - key: SMTP_HOST
         sync: false
-      - key: TWILIO_AUTH_TOKEN
+      - key: SMTP_PORT
         sync: false
-      - key: SENDGRID_API_KEY
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: EMAIL_FROM
         sync: false
       - key: STRIPE_SECRET_KEY
         sync: false
@@ -40,3 +40,6 @@ services:
         sync: false
       - key: HEALIX_INTERNAL_API_KEY
         sync: false
+      # Signs prescription links and voice streams; Render creates it
+      - key: HEALIX_SIGNING_SECRET
+        generateValue: true

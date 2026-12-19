@@ -4,6 +4,7 @@ Handles OTP-based email verification for clinic registration.
 Set EMAIL_VERIFICATION_ENABLED=false in .env to bypass OTP checks.
 """
 
+import asyncio
 import os
 import random
 import logging
@@ -169,24 +170,11 @@ async def resend_otp(request: Request, body: ResendOTPRequest):
         "expires_at": expires_at,
     }).execute()
 
-    # Send email (skip if SendGrid not configured)
-    sendgrid_key = os.getenv("SENDGRID_API_KEY", "").strip()
-    if not sendgrid_key:
-        logger.warning("Email verification disabled — SENDGRID_API_KEY not set")
-        return {"success": True, "message": "Verification code generated (email sending disabled)"}
-
-    email_svc = get_email_service()
-    try:
-        send_result = email_svc.send_verification_email(email, otp_code)
-    except Exception as e:
-        logger.error(f"SendGrid error sending OTP to {email}: {e}")
-        return {"success": True, "message": "Verification code generated (email sending failed)"}
-
+    send_result = await asyncio.to_thread(get_email_service().send_verification_email, email, otp_code)
     if not send_result.get("success"):
-        logger.error(f"Failed to send OTP email to {email}: {send_result}")
         raise HTTPException(
-            status_code=500,
-            detail="Failed to send verification email. Please try again.",
+            status_code=503,
+            detail="We couldn't send the verification email. Please try again later.",
         )
 
     logger.info(f"OTP resent to {email}")

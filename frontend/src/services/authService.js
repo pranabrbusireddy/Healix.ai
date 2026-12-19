@@ -30,15 +30,20 @@ export async function login(email, password) {
         // Auth successful
 
         // Get user profile
-        let { data: userData, error: userError } = await supabase
+        const { data: userData, error: userError } = await supabase
             .from('users')
             .select('*')
             .eq('auth_id', user.id)
-            .single();
+            .maybeSingle();
 
-        if (userError || !userData) {
-            console.log('No profile found, creating one...');
-            userData = await createUserProfile(user);
+        if (userError) {
+            await supabase.auth.signOut();
+            throw new Error('Could not load your account. Please try again.');
+        }
+        // Profiles are only ever created by the backend during sign-up
+        if (!userData || (userData.role !== 'platform_admin' && !userData.org_id)) {
+            await supabase.auth.signOut();
+            throw new Error('This account is not linked to a clinic. Please contact support.');
         }
 
         if (!userData.active) {
@@ -67,7 +72,7 @@ export async function login(email, password) {
  * The backend handles EVERYTHING: auth user creation, org, location, profile.
  * Frontend just sends form data and then logs in with the created credentials.
  */
-export async function signUp({ email, password, firstName, lastName, clinicName, city, state, numLocations, specialty }) {
+export async function signUp({ email, password, firstName, lastName, clinicName, specialty }) {
     // 1. Send all data to backend — it creates auth user + org + profile atomically
     let res;
     try {
@@ -80,9 +85,6 @@ export async function signUp({ email, password, firstName, lastName, clinicName,
                 firstName,
                 lastName,
                 clinicName: clinicName || `${firstName}'s Clinic`,
-                city: city || '',
-                state: state || '',
-                numLocations: numLocations || 1,
                 specialty: specialty || 'general_practice',
             }),
         });
@@ -150,40 +152,6 @@ export async function signUp({ email, password, firstName, lastName, clinicName,
         locationId: orgData.locationId,
         session,
     };
-}
-
-/**
- * Create user profile for authenticated user (auto-create on first login)
- */
-async function createUserProfile(authUser) {
-    const email = authUser.email;
-    const role = 'org_owner';
-
-    const profile = {
-        auth_id: authUser.id,
-        email: email,
-        username: email.split('@')[0],
-        first_name: authUser.user_metadata?.first_name || '',
-        last_name: authUser.user_metadata?.last_name || '',
-        role: role,
-        org_id: null,
-        location_ids: [],
-        permissions: getDefaultPermissions(role),
-        active: true
-    };
-
-    const { data, error } = await supabase
-        .from('users')
-        .insert(profile)
-        .select()
-        .single();
-
-    if (error) {
-        console.error('Failed to create profile:', error);
-        return profile;
-    }
-
-    return data;
 }
 
 /**

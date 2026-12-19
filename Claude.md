@@ -6,50 +6,36 @@ calls, extracts inquiries, generates prescriptions, sends WhatsApp
 follow-ups. Multi-tenant — one platform, many clinics.
 
 ## Current Status
-Paused as of March 2026. All features built and tested locally.
-Never deployed to production. Ready to resume.
+In development. The website is live on Vercel. The backend isn't deployed yet.
+No phone, WhatsApp or email provider is connected, so Maya can't take real calls.
 
 ## Tech Stack
 - Frontend: React + Vite, deployed on Vercel (healix-clinicos.vercel.app; old address healixdental.vercel.app still works)
 - Backend: FastAPI + Python 3.12, deploy target Render (healix-api.onrender.com)
 - Database: Supabase (PostgreSQL + RLS + Auth)
-- Voice: Twilio Programmable Voice + Google Gemini Live
-- Messaging: Twilio WhatsApp Business API
-- Payments: Stripe (needs swap to Razorpay for India)
-- Email: SendGrid (bypassed — EMAIL_VERIFICATION_ENABLED=false)
+- Voice: Google Gemini Live (phone provider to be connected; Exotel is the leading option)
+- Messaging: WhatsApp (provider to be connected in services/whatsapp_service.py `_send`)
+- Payments: Stripe subscriptions in rupees (Razorpay undecided)
+- Email: any SMTP provider (off until SMTP_* is set; EMAIL_VERIFICATION_ENABLED=false)
 - PDF: reportlab (prescription generation)
 - Charts: Recharts (lazy loaded)
 
-## What Works (Verified Locally)
-- Multi-tenant auth (org → location → user hierarchy)
-- Clinic onboarding wizard
-- AI voice agent (inbound calls → patient inquiry extraction)
-- Prescription creation, PDF generation, WhatsApp delivery
-- WhatsApp logs + messaging
-- Analytics dashboard (5 backend endpoints + 7 Recharts charts)
-- Rate limiting (slowapi, 5 req/hour on sensitive endpoints)
-- Org isolation security (403 on cross-org access)
-- Input validation (ringDelaySeconds 0-120)
+## What Works
+- Any clinic can sign up, set up its locations, and sign in (tested on the real database)
+- Prescriptions and PDFs, analytics dashboard, call logs, role and org isolation
+- Maya's audio bridge (gemini_live_bridge.py) and after-call saving (call_service.finish_call),
+  both independent of the phone provider
 
-## What Needs Doing Before India Launch
-- Swap Twilio Voice → Exotel or Knowlarity
-- Swap Stripe → Razorpay
-- Swap Twilio WhatsApp → Gupshup or Interakt (+ Meta BSP approval)
-- Rotate all API keys (current keys killed March 2026)
-- Push to staging (Render + Vercel)
-- SendGrid setup (flip EMAIL_VERIFICATION_ENABLED=true)
-
-## What Needs Doing Before US Launch
-- Rotate all API keys (current keys killed March 2026)
-- Push to staging (Render + Vercel — Dockerfile + render.yaml ready)
-- Update Twilio webhooks to Render URL
-- Update Stripe webhook to Render URL
-- Seed test data for analytics dashboard demo
+## What Needs Doing Before Launch
+- Connect a phone provider: a route that streams audio through GeminiLiveBridge, then calls finish_call
+- Connect a WhatsApp provider
+- Set up an email provider, then EMAIL_VERIFICATION_ENABLED=true
+- Add Stripe keys and webhook (STRIPE_SETUP.md)
+- Deploy the backend (Dockerfile + render.yaml ready)
 
 ## Database
-- Supabase project: xhyjojrvxpnimjbqxtty.supabase.co
-- 12 migrations applied (001-012)
-- All keys invalidated — regenerate in Supabase dashboard before resuming
+- Supabase project: yktujzmdktnpjsmekhgc (Mumbai)
+- supabase/migrations holds every applied migration. Never edit an applied one; add a new one.
 
 ## Git History
 Key commits on main:
@@ -58,7 +44,6 @@ Key commits on main:
 - ba82b62 — analytics backend
 - af58cf2 — analytics frontend
 - dd86de5 — lazy loading
-- 62714fe — MayaDental cleanup
 - f715667 — email OTP bypass
 - 238e3b9 — remove legacy code
 - 9272de3 — multi-tenant backend
@@ -67,9 +52,7 @@ Key commits on main:
 - 2997ba3 — migrations 006-012
 - f61845e — Dockerfile + render.yaml
 
-## To Resume Development
-1. Regenerate all API keys (Supabase, Twilio, Stripe, Gemini, SendGrid)
-2. Paste new keys into backend/.env and frontend/.env
-3. Run: cd backend && source venv/bin/activate && uvicorn main:app --reload
-4. Run: cd frontend && npm run dev
-5. Read this file for full context before continuing
+## To Run Locally
+1. Fill in backend/.env and frontend/.env from the .env.example files
+2. cd backend && source venv/bin/activate && uvicorn main:app --reload
+3. cd frontend && npm run dev

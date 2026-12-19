@@ -69,7 +69,6 @@ async def add_location(org_id: str, request: Request, user: dict = Depends(requi
             name=name,
             slug=slug,
             notification_email=body.get("notificationEmail", ""),
-            twilio_number=body.get("twilioNumber", ""),
         )
         return {"success": True, "location": location}
     except Exception as e:

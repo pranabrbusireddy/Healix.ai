@@ -196,6 +196,7 @@ class VoiceConfigService:
                 logger.info(f"[VoiceConfig] Loaded custom config for location {location_id} from Supabase")
 
                 return {
+                    **default_config,  # keeps the specialty's extraction prompt and email title
                     'systemInstruction': custom_instruction if custom_instruction else default_instruction,
                     'voiceName': config_data.get('voice_name') or 'Kore',
                     'clinicName': clinic_name or location_name or 'Clinic',

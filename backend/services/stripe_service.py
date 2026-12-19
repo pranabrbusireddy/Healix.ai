@@ -2,7 +2,7 @@
 Stripe Payment Service
 
 Handles all Stripe-related operations:
-- Checkout session creation for subscriptions and one-time purchases
+- Checkout session creation for subscriptions
 - Customer portal sessions
 - Webhook event handling
 - Customer management
@@ -19,71 +19,17 @@ stripe.api_key = os.getenv('STRIPE_SECRET_KEY')
 # Webhook secret for verifying webhook signatures
 WEBHOOK_SECRET = os.getenv('STRIPE_WEBHOOK_SECRET')  # Must be set to verify webhooks
 
-# Product/Price configuration
-# These should match your Stripe Dashboard product/price IDs
-STRIPE_PRICES = {
-    # Subscriptions
-    'price_1Sn4UdRvoQXPCLg5L1UXMWi5': {
-        'name': 'Starter Plan',
-        'type': 'subscription',
-        'credits': 500,
-        'tier': 'starter'
-    },
-    'price_1Sn4UdRvoQXPCLg5U3iui4oM': {
-        'name': 'Professional Plan',
-        'type': 'subscription',
-        'credits': 2000,
-        'tier': 'professional'
-    },
-    'price_1Sn4UdRvoQXPCLg59sP2vK9q': {
-        'name': 'Enterprise Plan',
-        'type': 'subscription',
-        'credits': 10000,
-        'tier': 'enterprise'
-    },
-    # Credit packs (one-time)
-    'price_1Sn4UeRvoQXPCLg5si4uXITg': {
-        'name': '100 Credits Pack',
-        'type': 'one_time',
-        'credits': 100
-    },
-    'price_1Sn4UeRvoQXPCLg5cw7dEs2O': {
-        'name': '500 Credits Pack',
-        'type': 'one_time',
-        'credits': 500
-    },
-    'price_1Sn4UeRvoQXPCLg5uSMoR1bZ': {
-        'name': '1000 Credits Pack',
-        'type': 'one_time',
-        'credits': 1000
-    }
-}
+# What each paid plan costs per month, in rupees. Stripe is given these amounts
+# directly, so clinics are charged what the billing page shows.
+# Keep in step with PLAN_PRICING in frontend/src/components/ClinicBilling.jsx.
+PLAN_PRICES_INR = {"starter": 999, "professional": 2999, "enterprise": 8999}
 
 
-def create_or_get_customer(user_id: str, email: str) -> str:
-    """
-    Create a new Stripe customer or retrieve existing one.
-    Returns the Stripe customer ID.
-    """
-    # Search for existing customer by metadata
-    customers = stripe.Customer.list(limit=1, email=email)
-
-    if customers.data:
-        customer = customers.data[0]
-        # Update metadata if needed
-        if customer.metadata.get('user_id') != user_id:
-            stripe.Customer.modify(
-                customer.id,
-                metadata={'user_id': user_id}
-            )
-        return customer.id
-
-    # Create new customer
+def create_customer(user_id: str, email: str, org_id: str) -> str:
+    """Create a Stripe customer for an organization and return its ID."""
     customer = stripe.Customer.create(
         email=email,
-        metadata={
-            'user_id': user_id
-        }
+        metadata={'user_id': user_id, 'org_id': org_id},
     )
     return customer.id
 
@@ -91,95 +37,45 @@ def create_or_get_customer(user_id: str, email: str) -> str:
 def create_checkout_session(
     user_id: str,
     email: str,
-    price_id: str,
-    mode: str,
+    plan: str,
     success_url: str,
     cancel_url: str,
-    credits: Optional[int] = None,
-    org_id: Optional[str] = None,
+    org_id: str,
+    customer_id: Optional[str] = None,
 ) -> Dict[str, str]:
-    """
-    Create a Stripe Checkout Session.
+    """Start a monthly subscription checkout for an organization."""
+    amount = PLAN_PRICES_INR[plan]
+    customer_id = customer_id or create_customer(user_id, email, org_id)
+    metadata = {"user_id": user_id, "org_id": org_id, "tier": plan}
 
-    Args:
-        user_id: Internal user ID
-        email: Customer email
-        price_id: Stripe price ID
-        mode: 'subscription' or 'payment'
-        success_url: Redirect URL on success
-        cancel_url: Redirect URL on cancel
-        credits: Number of credits (for one-time purchases)
-
-    Returns:
-        Dict with sessionId and url
-    """
-    # Get or create customer
-    customer_id = create_or_get_customer(user_id, email)
-
-    # Prepare metadata
-    metadata = {
-        'user_id': user_id,
-        'price_id': price_id,
-    }
-    if org_id:
-        metadata['org_id'] = org_id
-
-    if credits:
-        metadata['credits'] = str(credits)
-
-    # Get price info
-    price_info = STRIPE_PRICES.get(price_id, {})
-    if price_info.get('tier'):
-        metadata['tier'] = price_info['tier']
-    if price_info.get('credits'):
-        metadata['credits'] = str(price_info['credits'])
-
-    # Create checkout session
-    session_params = {
-        'customer': customer_id,
-        'payment_method_types': ['card'],
-        'line_items': [{
-            'price': price_id,
-            'quantity': 1
+    session = stripe.checkout.Session.create(
+        customer=customer_id,
+        line_items=[{
+            "quantity": 1,
+            "price_data": {
+                "currency": "inr",
+                "unit_amount": amount * 100,
+                "recurring": {"interval": "month"},
+                "product_data": {"name": f"Healix {plan.title()} plan"},
+            },
         }],
-        'mode': mode,
-        'success_url': success_url,
-        'cancel_url': cancel_url,
-        'metadata': metadata,
-        'client_reference_id': user_id
-    }
-
-    # Add subscription-specific options
-    if mode == 'subscription':
-        session_params['subscription_data'] = {
-            'metadata': metadata
-        }
-
-    session = stripe.checkout.Session.create(**session_params)
-
-    return {
-        'sessionId': session.id,
-        'url': session.url
-    }
+        mode="subscription",
+        success_url=success_url,
+        cancel_url=cancel_url,
+        metadata=metadata,
+        client_reference_id=user_id,
+        subscription_data={"metadata": metadata},
+    )
+    return {"sessionId": session.id, "url": session.url, "customerId": customer_id}
 
 
-def create_portal_session(user_id: str, return_url: str) -> str:
+def create_portal_session(customer_id: str, return_url: str) -> str:
     """
     Create a Stripe Customer Portal session for subscription management.
 
     Returns:
         Portal URL
     """
-    # Find customer by user_id
-    customers = stripe.Customer.search(
-        query=f"metadata['user_id']:'{user_id}'"
-    )
-
-    if not customers.data:
-        raise ValueError(f"No customer found for user {user_id}")
-
-    customer_id = customers.data[0].id
-
     session = stripe.billing_portal.Session.create(
         customer=customer_id,
         return_url=return_url

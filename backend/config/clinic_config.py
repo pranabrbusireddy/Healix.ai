@@ -27,7 +27,7 @@ class LocationConfig:
         org_id: str,
         name: str,
         org_name: str,
-        twilio_number: Optional[str] = None,
+        maya_number: Optional[str] = None,
         notification_email: Optional[str] = None,
         address: Optional[str] = None,
         phone: Optional[str] = None,
@@ -41,7 +41,7 @@ class LocationConfig:
         self.org_id = org_id
         self.name = name
         self.org_name = org_name
-        self.twilio_number = twilio_number
+        self.maya_number = maya_number
         self.notification_email = notification_email
         self.address = address or ""
         self.phone = phone or ""
@@ -62,7 +62,7 @@ class LocationConfig:
             'name': self.name,
             'org_name': self.org_name,
             'display_name': self.display_name,
-            'twilio_number': self.twilio_number,
+            'maya_number': self.maya_number,
             'notification_email': self.notification_email,
             'address': self.address,
             'phone': self.phone,
@@ -110,6 +110,24 @@ def _get_client():
     return None
 
 
+def _from_row(row: Dict) -> LocationConfig:
+    return LocationConfig(
+        location_id=row['id'],
+        org_id=row['org_id'],
+        name=row['name'],
+        org_name=(row.get("organizations") or {}).get("name", ""),
+        maya_number=row.get('maya_number') or "",
+        notification_email=row.get('notification_email') or "",
+        address=row.get('address') or "",
+        phone=row.get('phone') or "",
+        ring_delay_seconds=row.get('ring_delay_seconds', 25),
+        business_hours=row.get('business_hours'),
+        whatsapp_number=row.get('whatsapp_number'),
+        timezone=row.get('timezone') or "Asia/Kolkata",
+        specialty_key=row.get('specialty_key'),
+    )
+
+
 def get_location(location_id: str) -> Optional[LocationConfig]:
     """
     Fetch a single clinic location by UUID from Supabase.
@@ -132,118 +150,10 @@ def get_location(location_id: str) -> Optional[LocationConfig]:
         if not row:
             return None
 
-        org_name = ""
-        if row.get("organizations"):
-            org_name = row["organizations"].get("name", "")
 
-        return LocationConfig(
-            location_id=row['id'],
-            org_id=row['org_id'],
-            name=row['name'],
-            org_name=org_name,
-            twilio_number=row.get('twilio_number') or "",
-            notification_email=row.get('notification_email') or "",
-            address=row.get('address') or "",
-            phone=row.get('phone') or "",
-            ring_delay_seconds=row.get('ring_delay_seconds', 25),
-            business_hours=row.get('business_hours'),
-            whatsapp_number=row.get('whatsapp_number'),
-            timezone=row.get('timezone') or "Asia/Kolkata",
-            specialty_key=row.get('specialty_key'),
-        )
+        return _from_row(row)
     except Exception as e:
         logger.error(f"[LocationConfig] Failed to load location {location_id}: {e}")
-        return None
-
-
-def get_location_by_twilio_number(twilio_number: str) -> Optional[LocationConfig]:
-    """
-    Look up a location by its Twilio phone number.
-    Used by SMS webhook and incoming call identification.
-    """
-    client = _get_client()
-    if not client:
-        return None
-
-    try:
-        result = (
-            client.table('clinic_locations')
-            .select('*, organizations(name)')
-            .eq('twilio_number', twilio_number)
-            .limit(1)
-            .execute()
-        )
-        if not result.data:
-            return None
-
-        row = result.data[0]
-        org_name = ""
-        if row.get("organizations"):
-            org_name = row["organizations"].get("name", "")
-
-        return LocationConfig(
-            location_id=row['id'],
-            org_id=row['org_id'],
-            name=row['name'],
-            org_name=org_name,
-            twilio_number=row.get('twilio_number') or "",
-            notification_email=row.get('notification_email') or "",
-            address=row.get('address') or "",
-            phone=row.get('phone') or "",
-            ring_delay_seconds=row.get('ring_delay_seconds', 25),
-            business_hours=row.get('business_hours'),
-            whatsapp_number=row.get('whatsapp_number'),
-            timezone=row.get('timezone') or "Asia/Kolkata",
-            specialty_key=row.get('specialty_key'),
-        )
-    except Exception as e:
-        logger.error(f"[LocationConfig] Failed to look up Twilio number {twilio_number}: {e}")
-        return None
-
-
-def get_location_by_agent_key(agent_key: str) -> Optional[LocationConfig]:
-    """
-    Look up a location by its agent_key.
-    Used by Twilio webhook routes configured during provisioning.
-    """
-    client = _get_client()
-    if not client:
-        return None
-
-    try:
-        result = (
-            client.table('clinic_locations')
-            .select('*, organizations(name)')
-            .eq('agent_key', agent_key)
-            .eq('is_active', True)
-            .limit(1)
-            .execute()
-        )
-        if not result.data:
-            return None
-
-        row = result.data[0]
-        org_name = ""
-        if row.get("organizations"):
-            org_name = row["organizations"].get("name", "")
-
-        return LocationConfig(
-            location_id=row['id'],
-            org_id=row['org_id'],
-            name=row['name'],
-            org_name=org_name,
-            twilio_number=row.get('twilio_number') or "",
-            notification_email=row.get('notification_email') or "",
-            address=row.get('address') or "",
-            phone=row.get('phone') or "",
-            ring_delay_seconds=row.get('ring_delay_seconds', 25),
-            business_hours=row.get('business_hours'),
-            whatsapp_number=row.get('whatsapp_number'),
-            timezone=row.get('timezone') or "Asia/Kolkata",
-            specialty_key=row.get('specialty_key'),
-        )
-    except Exception as e:
-        logger.error(f"[LocationConfig] Failed to look up agent_key {agent_key}: {e}")
         return None
 
 
@@ -263,24 +173,7 @@ def get_locations_for_org(org_id: str) -> list[LocationConfig]:
         )
         locations = []
         for row in result.data or []:
-            org_name = ""
-            if row.get("organizations"):
-                org_name = row["organizations"].get("name", "")
-            locations.append(LocationConfig(
-                location_id=row['id'],
-                org_id=row['org_id'],
-                name=row['name'],
-                org_name=org_name,
-                twilio_number=row.get('twilio_number') or "",
-                notification_email=row.get('notification_email') or "",
-                address=row.get('address') or "",
-                phone=row.get('phone') or "",
-                ring_delay_seconds=row.get('ring_delay_seconds', 25),
-                business_hours=row.get('business_hours'),
-                whatsapp_number=row.get('whatsapp_number'),
-                timezone=row.get('timezone') or "Asia/Kolkata",
-                specialty_key=row.get('specialty_key'),
-            ))
+            locations.append(_from_row(row))
         return locations
     except Exception as e:
         logger.error(f"[LocationConfig] Failed to load locations for org {org_id}: {e}")
@@ -292,12 +185,11 @@ def get_locations_for_org(org_id: str) -> list[LocationConfig]:
 # ---------------------------------------------------------------------------
 
 REQUIRED_ENV_VARS = [
-    'TWILIO_ACCOUNT_SID',
-    'TWILIO_AUTH_TOKEN',
-    'SENDGRID_API_KEY',
-    'SENDGRID_FROM_EMAIL',
     'SUPABASE_URL',
     'SUPABASE_ANON_KEY',
+    'SUPABASE_SERVICE_KEY',
+    'GEMINI_API_KEY',
+    'HEALIX_SIGNING_SECRET',
 ]
 
 
@@ -314,8 +206,6 @@ def get_missing_env_vars() -> list:
 __all__ = [
     'LocationConfig',
     'get_location',
-    'get_location_by_agent_key',
-    'get_location_by_twilio_number',
     'get_locations_for_org',
     'check_environment',
     'get_missing_env_vars',

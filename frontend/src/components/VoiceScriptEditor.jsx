@@ -90,7 +90,6 @@ export default function VoiceScriptEditor() {
                 system_instruction: script,
                 voice_name: 'Kore',
                 model: 'gemini-2.5-flash-native-audio-preview-12-2025',
-                supported_languages: ['en', 'hi', 'ta', 'te', 'ml', 'ur', 'kn', 'bn', 'mr', 'gu', 'pa'],
                 updated_at: new Date().toISOString()
             };
 

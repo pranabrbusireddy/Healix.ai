@@ -10,12 +10,14 @@ FastAPI router for Stripe-related endpoints:
 
 import logging
 import os
-from typing import Optional
+from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Header
 from pydantic import BaseModel
 
 from middleware.auth import require_authenticated
+from services.supabase_service import get_supabase_service
 
 logger = logging.getLogger(__name__)
 
@@ -58,19 +60,57 @@ def _validate_redirect_url(url: str, field_name: str) -> None:
         raise HTTPException(status_code=400, detail=f"Invalid {field_name} domain")
 
 
+# Roles that can see the Billing tab
+_BILLING_ROLES = {"org_owner", "clinic_admin", "platform_admin"}
+
+
+def _get_billing_org(user: dict) -> dict:
+    """
+    Return the signed-in user's own organization billing record.
+    Billing routes use this instead of IDs sent by the browser.
+    """
+    if user.get("role") not in _BILLING_ROLES:
+        raise HTTPException(status_code=403, detail="Billing access required")
+    org_id = user.get("org_id")
+    if not org_id:
+        raise HTTPException(status_code=403, detail="No organization on this account")
+
+    db = get_supabase_service()
+    if not db or not db.client:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    result = (
+        db.client.table("organizations")
+        .select("id, stripe_customer_id, stripe_subscription_id, billing_status")
+        .eq("id", org_id)
+        .limit(1)
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    return result.data[0]
+
+
+def _require_own_subscription(subscription_id: str, user: dict) -> None:
+    """Raise 404 unless the subscription belongs to the user's organization."""
+    if subscription_id != _get_billing_org(user).get("stripe_subscription_id"):
+        raise HTTPException(status_code=404, detail="Subscription not found")
+
+
+# Stripe's subscription statuses, in the words our database allows
+_BILLING_STATUS = {
+    "active": "active", "trialing": "trialing",
+    "past_due": "past_due", "unpaid": "past_due", "paused": "past_due",
+    "canceled": "cancelled", "incomplete_expired": "cancelled",
+}
+
+
 class CheckoutSessionRequest(BaseModel):
-    userId: str
-    email: str
-    priceId: str
-    mode: str  # 'subscription' or 'payment'
+    plan: Literal["starter", "professional", "enterprise"]
     successUrl: str
     cancelUrl: str
-    credits: Optional[int] = None
-    orgId: Optional[str] = None
 
 
 class PortalSessionRequest(BaseModel):
-    userId: str
     returnUrl: str
 
 
@@ -82,21 +122,28 @@ class CancelSubscriptionRequest(BaseModel):
 @router.post("/create-checkout-session")
 async def create_checkout(request: CheckoutSessionRequest, user: dict = Depends(require_authenticated)):
     """
-    Create a Stripe Checkout Session for subscription or credit purchase.
+    Create a Stripe Checkout Session for a monthly plan.
     """
     _validate_redirect_url(request.successUrl, "successUrl")
     _validate_redirect_url(request.cancelUrl, "cancelUrl")
+    org = _get_billing_org(user)
+    if not os.getenv("STRIPE_SECRET_KEY"):
+        raise HTTPException(status_code=503, detail="Online payment isn't available yet. Please contact Healix.")
+    if org.get("stripe_subscription_id") and org.get("billing_status") in ("active", "past_due", "trialing"):
+        raise HTTPException(
+            status_code=409,
+            detail="You already have a subscription. Please contact Healix to change your plan.",
+        )
 
     try:
         result = create_checkout_session(
-            user_id=request.userId,
-            email=request.email,
-            price_id=request.priceId,
-            mode=request.mode,
+            user_id=str(user["id"]),
+            email=user["email"],
+            plan=request.plan,
             success_url=request.successUrl,
             cancel_url=request.cancelUrl,
-            credits=request.credits,
-            org_id=request.orgId,
+            org_id=str(org["id"]),
+            customer_id=org.get("stripe_customer_id"),
         )
         return result
     except Exception as e:
@@ -109,14 +156,17 @@ async def create_portal(request: PortalSessionRequest, user: dict = Depends(requ
     """
     Create a Stripe Customer Portal session for subscription management.
     """
+    _validate_redirect_url(request.returnUrl, "returnUrl")
+    customer_id = _get_billing_org(user).get("stripe_customer_id")
+    if not customer_id:
+        raise HTTPException(status_code=404, detail="Customer not found")
+
     try:
         url = create_portal_session(
-            user_id=request.userId,
+            customer_id=customer_id,
             return_url=request.returnUrl
         )
         return {"url": url}
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Customer not found")
     except Exception as e:
         logger.error(f"Portal session error: {e}")
         raise HTTPException(status_code=400, detail="Failed to create portal session")
@@ -127,9 +177,14 @@ async def verify_session(session_id: str, user: dict = Depends(require_authentic
     """
     Verify a checkout session was successful.
     """
+    org = _get_billing_org(user)
     try:
         result = verify_checkout_session(session_id)
+        if (result.get("metadata") or {}).get("org_id") != str(org["id"]):
+            raise HTTPException(status_code=404, detail="Session not found")
         return result
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Session verification error: {e}")
         raise HTTPException(status_code=400, detail="Failed to verify session")
@@ -159,95 +214,40 @@ async def stripe_webhook(
         event_type = event_data['event_type']
         data = event_data['data']
 
-        # Supabase client for billing updates
-        try:
-            from services.supabase_service import get_supabase_service
-            db = get_supabase_service()
-        except Exception:
-            db = None
-
-        # Process event based on type
+        updates = None
+        match = None
         if event_type == 'checkout.session.completed':
-            user_id = data.get('user_id')
-            metadata = data.get('metadata', {})
-            mode = data.get('mode')
-            org_id = metadata.get('org_id')
-
-            if mode == 'subscription' and org_id and db and db.client:
-                tier = metadata.get('tier', 'starter')
-                subscription_id = data.get('subscription')
-                customer_id = data.get('customer')
-                logger.info(f"Subscription created for org {org_id}: tier={tier}")
-
-                try:
-                    from datetime import datetime, timezone
-                    db.client.table("organizations").update({
-                        "stripe_customer_id": customer_id,
-                        "stripe_subscription_id": subscription_id,
-                        "billing_plan": tier,
-                        "billing_status": "active",
-                        "plan": tier,
-                        "updated_at": datetime.now(timezone.utc).isoformat(),
-                    }).eq("id", org_id).execute()
-                except Exception as e:
-                    logger.error(f"Failed to update org billing: {e}")
-
-            elif mode == 'payment':
-                credits = int(metadata.get('credits', 0))
-                logger.info(f"Credit purchase for user {user_id}: credits={credits}")
-
+            metadata = data.get('metadata') or {}
+            paid = data.get('payment_status') in ('paid', 'no_payment_required')
+            if data.get('mode') == 'subscription' and metadata.get('org_id') and metadata.get('tier') and paid:
+                match = ("id", metadata['org_id'])
+                updates = {
+                    "stripe_customer_id": data.get('customer'),
+                    "stripe_subscription_id": data.get('subscription'),
+                    "billing_plan": metadata['tier'],
+                    "plan": metadata['tier'],
+                    "billing_status": "active",
+                }
         elif event_type == 'customer.subscription.updated':
-            subscription_id = data.get('subscription_id')
-            status = data.get('status')
-            logger.info(f"Subscription {subscription_id} updated: status={status}")
-
-            if db and db.client and subscription_id:
-                try:
-                    billing_status = "active" if status == "active" else "past_due" if status == "past_due" else status
-                    from datetime import datetime, timezone
-                    db.client.table("organizations").update({
-                        "billing_status": billing_status,
-                        "updated_at": datetime.now(timezone.utc).isoformat(),
-                    }).eq("stripe_subscription_id", subscription_id).execute()
-                except Exception as e:
-                    logger.error(f"Failed to update subscription status: {e}")
-
+            status = _BILLING_STATUS.get(data.get('status'))
+            if status:
+                match = ("stripe_subscription_id", data.get('subscription_id'))
+                updates = {"billing_status": status}
         elif event_type == 'customer.subscription.deleted':
-            subscription_id = data.get('subscription_id')
-            metadata = data.get('metadata', {})
-            logger.info(f"Subscription {subscription_id} deleted")
-
-            if db and db.client and subscription_id:
-                try:
-                    from datetime import datetime, timezone
-                    db.client.table("organizations").update({
-                        "billing_status": "cancelled",
-                        "billing_plan": "free",
-                        "plan": "free",
-                        "updated_at": datetime.now(timezone.utc).isoformat(),
-                    }).eq("stripe_subscription_id", subscription_id).execute()
-                except Exception as e:
-                    logger.error(f"Failed to handle subscription deletion: {e}")
-
-        elif event_type == 'invoice.paid':
-            subscription_id = data.get('subscription')
-            amount = data.get('amount_paid')
-            logger.info(f"Invoice paid for subscription {subscription_id}: amount={amount}")
-
+            match = ("stripe_subscription_id", data.get('subscription_id'))
+            updates = {"billing_status": "cancelled", "billing_plan": "free", "plan": "free"}
         elif event_type == 'invoice.payment_failed':
-            subscription_id = data.get('subscription')
-            attempt_count = data.get('attempt_count')
-            logger.warning(f"Payment failed for subscription {subscription_id}: attempt={attempt_count}")
+            match = ("stripe_subscription_id", data.get('subscription'))
+            updates = {"billing_status": "past_due"}
 
-            if db and db.client and subscription_id:
-                try:
-                    from datetime import datetime, timezone
-                    db.client.table("organizations").update({
-                        "billing_status": "past_due",
-                        "updated_at": datetime.now(timezone.utc).isoformat(),
-                    }).eq("stripe_subscription_id", subscription_id).execute()
-                except Exception as e:
-                    logger.error(f"Failed to mark billing as past_due: {e}")
+        if updates and match[1]:
+            try:
+                updates["updated_at"] = datetime.now(timezone.utc).isoformat()
+                get_supabase_service().client.table("organizations").update(updates).eq(*match).execute()
+            except Exception as e:
+                # An error response makes Stripe send the event again later
+                logger.error(f"Failed to save billing event {event_type}: {e}")
+                raise HTTPException(status_code=500, detail="Could not save billing update")
 
         return {"received": True, "event_type": event_type}
 
@@ -261,6 +261,7 @@ async def cancel_sub(request: CancelSubscriptionRequest, user: dict = Depends(re
     """
     Cancel a subscription.
     """
+    _require_own_subscription(request.subscriptionId, user)
     try:
         result = cancel_subscription(
             subscription_id=request.subscriptionId,
@@ -277,6 +278,7 @@ async def get_sub(subscription_id: str, user: dict = Depends(require_authenticat
     """
     Get subscription details.
     """
+    _require_own_subscription(subscription_id, user)
     try:
         result = get_subscription(subscription_id)
         return result

@@ -1,21 +1,15 @@
 """
 WhatsApp Service
-Sends WhatsApp messages via Twilio's WhatsApp Business API.
-Reuses the existing TwilioService client — WhatsApp uses the same
-client.messages.create() API with 'whatsapp:' prefixed numbers.
+Message logs, prescription delivery and cost estimates.
+No WhatsApp provider is connected yet; connect one in _send().
 """
 
-import json
 import logging
 import os
-import time
-import hmac
-import hashlib
-import base64
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
-from services.twilio_service import get_twilio_service
+from services.signing import create_token, verify_token
 from services.supabase_service import get_supabase_service
 
 logger = logging.getLogger(__name__)
@@ -25,16 +19,7 @@ INDIA_UTILITY_RATE = 0.0042
 
 
 class WhatsAppService:
-    """WhatsApp messaging via Twilio's WhatsApp Business API."""
-
-    def __init__(self):
-        self._twilio = None
-
-    @property
-    def twilio(self):
-        if self._twilio is None:
-            self._twilio = get_twilio_service()
-        return self._twilio
+    """WhatsApp messaging for clinics."""
 
     def _get_db(self):
         db = get_supabase_service()
@@ -42,100 +27,20 @@ class WhatsAppService:
             raise RuntimeError("Database unavailable")
         return db
 
-    @staticmethod
-    def _wa(number: str) -> str:
-        """Ensure number has whatsapp: prefix."""
-        number = number.strip()
-        if not number.startswith("whatsapp:"):
-            return f"whatsapp:{number}"
-        return number
-
-    @staticmethod
-    def _strip_wa(number: str) -> str:
-        """Remove whatsapp: prefix."""
-        return number.replace("whatsapp:", "").strip()
-
-    # ------------------------------------------------------------------ #
-    # Core send methods
-    # ------------------------------------------------------------------ #
-
-    def send_text_message(
-        self, to_phone: str, from_whatsapp: str, body: str
-    ) -> dict:
+    def _send(self, to_phone: str, from_whatsapp: str, body: str, media_url: Optional[str] = None) -> dict:
         """
-        Send a freeform text WhatsApp message.
-        Only works inside a 24-hour user-initiated conversation window.
+        Send one message through the WhatsApp provider.
+        Must return {"success": True, "message_sid": ...} or {"success": False, "error": ...}.
         """
-        client = self.twilio.client
-        if not client:
-            return {"success": False, "error": "Twilio not configured"}
+        return {"success": False, "error": "WhatsApp sending isn't connected yet"}
 
-        try:
-            msg = client.messages.create(
-                body=body,
-                from_=self._wa(from_whatsapp),
-                to=self._wa(to_phone),
-            )
-            logger.info(f"WhatsApp text sent: {msg.sid} → {to_phone}")
-            return {"success": True, "message_sid": msg.sid}
-        except Exception as e:
-            logger.error(f"WhatsApp text send failed: {e}")
-            return {"success": False, "error": str(e)}
+    def send_text_message(self, to_phone: str, from_whatsapp: str, body: str) -> dict:
+        """Send a text message. WhatsApp allows this within 24 hours of the patient's last message."""
+        return self._send(to_phone, from_whatsapp, body)
 
-    def send_template_message(
-        self,
-        to_phone: str,
-        from_whatsapp: str,
-        content_sid: str,
-        content_variables: dict,
-    ) -> dict:
-        """
-        Send a pre-approved WhatsApp template message.
-        Works outside the 24-hour window.
-        """
-        client = self.twilio.client
-        if not client:
-            return {"success": False, "error": "Twilio not configured"}
-
-        try:
-            msg = client.messages.create(
-                from_=self._wa(from_whatsapp),
-                to=self._wa(to_phone),
-                content_sid=content_sid,
-                content_variables=json.dumps(content_variables),
-            )
-            logger.info(f"WhatsApp template sent: {msg.sid} → {to_phone}")
-            return {"success": True, "message_sid": msg.sid}
-        except Exception as e:
-            logger.error(f"WhatsApp template send failed: {e}")
-            return {"success": False, "error": str(e)}
-
-    def send_media_message(
-        self,
-        to_phone: str,
-        from_whatsapp: str,
-        body: str,
-        media_url: str,
-    ) -> dict:
-        """
-        Send a WhatsApp message with a media attachment (PDF, image).
-        """
-        client = self.twilio.client
-        if not client:
-            return {"success": False, "error": "Twilio not configured"}
-
-        try:
-            msg = client.messages.create(
-                body=body,
-                from_=self._wa(from_whatsapp),
-                to=self._wa(to_phone),
-                media_url=[media_url],
-            )
-            logger.info(f"WhatsApp media sent: {msg.sid} → {to_phone}")
-            return {"success": True, "message_sid": msg.sid}
-        except Exception as e:
-            logger.error(f"WhatsApp media send failed: {e}")
-            return {"success": False, "error": str(e)}
+    def send_media_message(self, to_phone: str, from_whatsapp: str, body: str, media_url: str) -> dict:
+        """Send a message with an attachment (PDF, image)."""
+        return self._send(to_phone, from_whatsapp, body, media_url)
 
     # ------------------------------------------------------------------ #
     # Prescription PDF delivery
@@ -284,33 +189,13 @@ class WhatsAppService:
 
     @staticmethod
     def _generate_pdf_token(prescription_id: str, ttl_seconds: int = 300) -> str:
-        """
-        Generate a short-lived HMAC token for public PDF access.
-        Format: {expiry_ts}.{hmac_hex}
-        """
-        secret = os.getenv("SUPABASE_ANON_KEY", "healix-pdf-secret")
-        expiry = int(time.time()) + ttl_seconds
-        payload = f"{prescription_id}:{expiry}"
-        sig = hmac.new(secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
-        return f"{expiry}.{sig}"
+        """Generate a short-lived token for public PDF access."""
+        return create_token("prescription-pdf", prescription_id, ttl_seconds)
 
     @staticmethod
     def verify_pdf_token(prescription_id: str, token: str) -> bool:
         """Verify a signed PDF token. Returns True if valid and not expired."""
-        try:
-            parts = token.split(".", 1)
-            if len(parts) != 2:
-                return False
-            expiry_str, sig = parts
-            expiry = int(expiry_str)
-            if time.time() > expiry:
-                return False
-            secret = os.getenv("SUPABASE_ANON_KEY", "healix-pdf-secret")
-            payload = f"{prescription_id}:{expiry}"
-            expected = hmac.new(secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
-            return hmac.compare_digest(sig, expected)
-        except Exception:
-            return False
+        return verify_token("prescription-pdf", prescription_id, token)
 
     # ------------------------------------------------------------------ #
     # Logging

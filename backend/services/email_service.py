@@ -1,34 +1,64 @@
 """
-Email Notification Service
-Handles sending automated email notifications to clinics
-Uses SendGrid for reliable email delivery
+Email Service
+Sends clinic notifications and sign-up codes through any email provider (SMTP).
+Set SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD and EMAIL_FROM.
 """
 
-import os
-from datetime import datetime
-from typing import Dict, Optional, List
-from sendgrid import SendGridAPIClient
-from sendgrid.helpers.mail import Mail, Email, To, Content
+import html as html_mod
 import logging
+import os
+import smtplib
+import ssl
+from datetime import datetime
+from email.message import EmailMessage
+from email.utils import make_msgid
+from typing import Dict, Optional
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
 class EmailService:
-    """Email service for sending patient inquiry notifications"""
+    """Sends email over an encrypted SMTP connection."""
 
     def __init__(self):
-        """Initialize SendGrid client"""
-        api_key = os.getenv('SENDGRID_API_KEY')
-        if not api_key:
-            logger.warning('SENDGRID_API_KEY not found in environment')
-            self.sg = None
-        else:
-            self.sg = SendGridAPIClient(api_key)
+        self.host = os.getenv("SMTP_HOST", "").strip()
+        self.port = int(os.getenv("SMTP_PORT") or 587)
+        self.username = os.getenv("SMTP_USERNAME", "").strip()
+        self.password = os.getenv("SMTP_PASSWORD", "")
+        self.from_email = os.getenv("EMAIL_FROM", "").strip()
 
-        self.from_email = os.getenv('SENDGRID_FROM_EMAIL', 'noreply@healix.ai')
+    @property
+    def configured(self) -> bool:
+        return bool(self.host and self.from_email)
+
+    def _send(self, to_email: str, subject: str, html: str) -> Dict:
+        if not self.configured:
+            logger.warning("Email not sent: SMTP_HOST and EMAIL_FROM are not set")
+            return {"success": False, "error": "Email service not configured"}
+        try:
+            message = EmailMessage()
+            message["From"] = self.from_email
+            message["To"] = to_email
+            message["Subject"] = " ".join(subject.split())
+            message["Message-ID"] = make_msgid()
+            message.set_content("This message needs an email app that shows HTML.")
+            message.add_alternative(html, subtype="html")
+
+            context = ssl.create_default_context()
+            if self.port == 465:
+                server = smtplib.SMTP_SSL(self.host, self.port, timeout=15, context=context)
+            else:
+                server = smtplib.SMTP(self.host, self.port, timeout=15)
+            with server:
+                if self.port != 465:
+                    server.starttls(context=context)
+                if self.username:
+                    server.login(self.username, self.password)
+                server.send_message(message)
+            return {"success": True, "message_id": message["Message-ID"]}
+        except Exception as e:
+            logger.error(f"Email failed: {e}")
+            return {"success": False, "error": "Email could not be sent"}
 
     def send_patient_inquiry_notification(
         self,
@@ -50,56 +80,13 @@ class EmailService:
         Returns:
             Dictionary with success status and message/error
         """
-        if not self.sg:
-            logger.error('SendGrid client not initialized')
-            return {
-                'success': False,
-                'error': 'Email service not configured'
-            }
-
-        try:
-            # Build email subject
-            subject = f"New Patient Inquiry - {patient_data.get('firstName', '')} {patient_data.get('lastName', '')}"
-
-            # Build email content
-            html_content = self._build_inquiry_email_html(
-                clinic_name=clinic_name,
-                patient_data=patient_data,
-                call_metadata=call_metadata,
-                assistant_title=assistant_title,
-            )
-
-            # Create email message
-            message = Mail(
-                from_email=Email(self.from_email),
-                to_emails=To(clinic_email),
-                subject=subject,
-                html_content=Content("text/html", html_content)
-            )
-
-            # Send email
-            response = self.sg.send(message)
-
-            if response.status_code in [200, 201, 202]:
-                logger.info(f'Email sent successfully to {clinic_email}')
-                return {
-                    'success': True,
-                    'message': 'Email sent successfully',
-                    'message_id': response.headers.get('X-Message-Id')
-                }
-            else:
-                logger.error(f'SendGrid returned status {response.status_code}')
-                return {
-                    'success': False,
-                    'error': f'SendGrid error: {response.status_code}'
-                }
-
-        except Exception as e:
-            logger.error(f'Error sending email: {str(e)}')
-            return {
-                'success': False,
-                'error': str(e)
-            }
+        subject = f"New Patient Inquiry - {patient_data.get('firstName', '')} {patient_data.get('lastName', '')}"
+        return self._send(clinic_email, subject, self._build_inquiry_email_html(
+            clinic_name=clinic_name,
+            patient_data=patient_data,
+            call_metadata=call_metadata,
+            assistant_title=assistant_title,
+        ))
 
     def _build_inquiry_email_html(
         self,
@@ -120,13 +107,13 @@ class EmailService:
             HTML email content as string
         """
         # Extract patient data with safe defaults, HTML-escape to prevent XSS
-        import html as html_mod
-        first_name = html_mod.escape(patient_data.get('firstName', 'Unknown'))
-        last_name = html_mod.escape(patient_data.get('lastName', ''))
-        phone = html_mod.escape(patient_data.get('phoneNumber', 'Not provided'))
-        email = html_mod.escape(patient_data.get('email', 'Not provided'))
-        insurance = html_mod.escape(patient_data.get('insuranceProvider', 'Not provided'))
-        reason = html_mod.escape(patient_data.get('reasonForVisit', 'Not specified'))
+        clinic_name = html_mod.escape(clinic_name)
+        first_name = html_mod.escape(str(patient_data.get('firstName') or 'Unknown'))
+        last_name = html_mod.escape(str(patient_data.get('lastName') or ''))
+        phone = html_mod.escape(str(patient_data.get('phoneNumber') or 'Not provided'))
+        email = html_mod.escape(str(patient_data.get('email') or 'Not provided'))
+        insurance = html_mod.escape(str(patient_data.get('insuranceProvider') or 'Not provided'))
+        reason = html_mod.escape(str(patient_data.get('reasonForVisit') or 'Not specified'))
 
         # Extract call metadata
         timestamp = call_metadata.get('timestamp', datetime.now().isoformat()) if call_metadata else datetime.now().isoformat()
@@ -159,7 +146,7 @@ class EmailService:
 
         # Format call source
         source_display = {
-            'twilio_voice': 'Phone Call (Twilio)',
+            'phone': 'Phone Call',
             'portal_voice': 'Voice Agent (Web Portal)',
             'portal_chat': 'Chat Bot (Web Portal)',
             'portal_voice_test': 'Voice Agent Test',
@@ -335,33 +322,9 @@ class EmailService:
 
     def send_verification_email(self, to_email: str, code: str) -> Dict:
         """Send a 6-digit OTP verification email."""
-        if not self.sg:
-            logger.error('SendGrid client not initialized')
-            return {'success': False, 'error': 'Email service not configured'}
-
-        try:
-            subject = "Your Healix ClinicOS verification code"
-            html_content = self._build_verification_email_html(code)
-
-            message = Mail(
-                from_email=Email(self.from_email),
-                to_emails=To(to_email),
-                subject=subject,
-                html_content=Content("text/html", html_content)
-            )
-
-            response = self.sg.send(message)
-
-            if response.status_code in [200, 201, 202]:
-                logger.info(f'Verification email sent to {to_email}')
-                return {'success': True, 'message_id': response.headers.get('X-Message-Id')}
-            else:
-                logger.error(f'SendGrid returned status {response.status_code}')
-                return {'success': False, 'error': f'SendGrid error: {response.status_code}'}
-
-        except Exception as e:
-            logger.error(f'Error sending verification email: {str(e)}')
-            return {'success': False, 'error': str(e)}
+        return self._send(
+            to_email, "Your Healix ClinicOS verification code", self._build_verification_email_html(code)
+        )
 
     def _build_verification_email_html(self, code: str) -> str:
         """Build HTML email for OTP verification."""
@@ -401,52 +364,6 @@ class EmailService:
         </body>
         </html>
         """
-
-    def send_test_email(self, to_email: str) -> Dict:
-        """
-        Send a test email to verify SendGrid configuration
-
-        Args:
-            to_email: Email address to send test to
-
-        Returns:
-            Dictionary with success status
-        """
-        if not self.sg:
-            return {
-                'success': False,
-                'error': 'Email service not configured'
-            }
-
-        try:
-            test_patient = {
-                'firstName': 'John',
-                'lastName': 'Doe',
-                'phoneNumber': '555-123-4567',
-                'email': 'john.doe@example.com',
-                'insuranceProvider': 'Sample Insurance Co.',
-                'reasonForVisit': 'Routine checkup'
-            }
-
-            test_metadata = {
-                'timestamp': datetime.now().isoformat(),
-                'duration': 120,
-                'callSource': 'portal_voice_test'
-            }
-
-            return self.send_patient_inquiry_notification(
-                clinic_name='Test Clinic',
-                clinic_email=to_email,
-                patient_data=test_patient,
-                call_metadata=test_metadata
-            )
-
-        except Exception as e:
-            logger.error(f'Error sending test email: {str(e)}')
-            return {
-                'success': False,
-                'error': str(e)
-            }
 
 
 # Singleton instance

@@ -4,7 +4,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { checkVerificationStatus, resendOTP } from '../services/authService';
 import { supabase } from '../services/supabaseClient';
-import { Mail, Lock, User, Building2, Eye, EyeOff, ArrowLeft, MapPin, Hash, Stethoscope } from 'lucide-react';
+import { Mail, Lock, User, Building2, Eye, EyeOff, ArrowLeft, Stethoscope } from 'lucide-react';
 import ThemeToggle from './ui/ThemeToggle';
 import Wordmark from './ui/Wordmark';
 import OTPVerification from './OTPVerification';
@@ -31,15 +31,11 @@ export default function AuthPage() {
         firstName: '',
         lastName: '',
         clinicName: '',
-        city: '',
-        state: '',
-        numLocations: 1,
         specialty: 'general_practice',
     });
 
     const handleChange = (e) => {
-        const value = e.target.name === 'numLocations' ? parseInt(e.target.value) || 1 : e.target.value;
-        setFormData({ ...formData, [e.target.name]: value });
+        setFormData({ ...formData, [e.target.name]: e.target.value });
         setError('');
     };
 
@@ -56,9 +52,6 @@ export default function AuthPage() {
                     firstName: formData.firstName,
                     lastName: formData.lastName,
                     clinicName: formData.clinicName,
-                    city: formData.city,
-                    state: formData.state,
-                    numLocations: formData.numLocations,
                     specialty: formData.specialty,
                 });
 
@@ -275,47 +268,7 @@ export default function AuthPage() {
                             </div>
                         )}
 
-                        {/* City + State (signup only) */}
-                        {isSignUp && (
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
-                                        City
-                                    </label>
-                                    <div className="relative">
-                                        <MapPin
-                                            className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
-                                            style={{ color: iconColor }}
-                                        />
-                                        <input
-                                            type="text"
-                                            name="city"
-                                            value={formData.city}
-                                            onChange={handleChange}
-                                            placeholder="Mumbai"
-                                            className="w-full pl-10 pr-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all"
-                                            style={inputStyle}
-                                        />
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
-                                        State
-                                    </label>
-                                    <input
-                                        type="text"
-                                        name="state"
-                                        value={formData.state}
-                                        onChange={handleChange}
-                                        placeholder="Maharashtra"
-                                        className="w-full px-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all"
-                                        style={inputStyle}
-                                    />
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Specialty + Number of Locations (signup only) */}
+                        {/* Specialty (signup only) */}
                         {isSignUp && (
                             <div>
                                 <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
@@ -342,33 +295,6 @@ export default function AuthPage() {
                                         <option value="gynecology">Gynecology & Obstetrics</option>
                                         <option value="ent">ENT (Otolaryngology)</option>
                                         <option value="cardiology">Cardiology</option>
-                                    </select>
-                                </div>
-                            </div>
-                        )}
-
-                        {isSignUp && (
-                            <div>
-                                <label className="block text-sm font-medium mb-2" style={{ color: theme.textPrimary }}>
-                                    Number of Locations
-                                </label>
-                                <div className="relative">
-                                    <Hash
-                                        className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5"
-                                        style={{ color: iconColor }}
-                                    />
-                                    <select
-                                        name="numLocations"
-                                        value={formData.numLocations}
-                                        onChange={handleChange}
-                                        className="w-full pl-10 pr-4 py-3 rounded-lg border focus:outline-none focus:ring-2 transition-all appearance-none"
-                                        style={inputStyle}
-                                    >
-                                        <option value={1}>1 location</option>
-                                        <option value={2}>2 locations</option>
-                                        <option value={3}>3 locations</option>
-                                        <option value={4}>4 locations</option>
-                                        <option value={5}>5+ locations</option>
                                     </select>
                                 </div>
                             </div>

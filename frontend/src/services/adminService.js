@@ -64,34 +64,6 @@ export async function reactivateClinic(orgId, adminUserId) {
 }
 
 // ------------------------------------------------------------------ //
-// Twilio Number Pool
-// ------------------------------------------------------------------ //
-
-export async function getTwilioPool() {
-    return adminFetch('/twilio/pool');
-}
-
-export async function searchTwilioNumbers(country = 'US', areaCode, limit = 10) {
-    const params = new URLSearchParams({ country, limit });
-    if (areaCode) params.set('area_code', areaCode);
-    return adminFetch(`/twilio/search?${params}`);
-}
-
-export async function purchaseNumbers(country = 'US', quantity = 5, areaCode) {
-    return adminFetch('/twilio/pool/purchase', {
-        method: 'POST',
-        body: JSON.stringify({ country, quantity, areaCode }),
-    });
-}
-
-export async function assignNumber(locationId, poolNumberId) {
-    return adminFetch(`/twilio/assign/${locationId}`, {
-        method: 'POST',
-        body: JSON.stringify({ poolNumberId }),
-    });
-}
-
-// ------------------------------------------------------------------ //
 // Billing
 // ------------------------------------------------------------------ //
 

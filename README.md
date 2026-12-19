@@ -11,7 +11,7 @@ Healix is a SaaS platform that provides:
 - **Multi-Specialty Support** — dental, dermatology, ophthalmology, orthopedics, pediatrics, gynecology, ENT, general practice, cardiology
 - **Admin Dashboard** — patient inquiries, call logs, prescriptions, WhatsApp messaging, analytics
 - **Smart Prescriptions** — A5 PDF generation with specialty-aware medication templates
-- **WhatsApp Notifications** — send messages and prescription PDFs to patients via Twilio WhatsApp API
+- **WhatsApp Notifications** — send messages and prescription PDFs to patients (needs a WhatsApp provider connected)
 - **Analytics Dashboard** — per-location KPIs, time-series charts, and breakdown visualizations
 - **Multi-Tenant Architecture** — organizations with multiple clinic locations, role-based access, org-scoped data isolation
 
@@ -22,9 +22,9 @@ Healix is a SaaS platform that provides:
 | Frontend | React (Vite), deployed to Vercel |
 | Backend | FastAPI (Python), local + ngrok |
 | Database | Supabase (PostgreSQL with RLS) |
-| Voice | Twilio Media Streams + Gemini Live API |
-| Email | SendGrid |
-| WhatsApp | Twilio WhatsApp Business API |
+| Voice | Gemini Live API (phone provider not connected yet) |
+| Email | Any SMTP provider |
+| WhatsApp | Provider not connected yet |
 | PDF | reportlab (A5 prescriptions) |
 | Charts | Recharts |
 | Billing | Stripe |
@@ -48,17 +48,11 @@ npm install
 npm run dev -- --port 3002
 ```
 
-### Twilio (separate terminal)
-```bash
-ngrok http 8000
-# Then update PUBLIC_URL in backend/.env and Twilio webhook URLs
-```
-
 ## User Roles
 
 | Role | Access |
 |------|--------|
-| `platform_admin` | Full access to all clinics, Twilio pool, billing, security |
+| `platform_admin` | Full access to all clinics, billing, security |
 | `org_owner` | Manages own organization and locations |
 | `clinic_admin` | Manages assigned locations |
 | `staff` | View access to assigned locations |
@@ -77,7 +71,7 @@ frontend/
   src/services/            # API clients
   src/context/             # Auth, Theme contexts
 supabase/
-  migrations/001-012       # Database migrations
+  migrations/              # Database migrations
 ```
 
 ## Environment Variables

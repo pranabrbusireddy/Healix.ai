@@ -2,11 +2,11 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../services/supabaseClient';
-import { createSubscriptionCheckout, createCustomerPortalSession, redirectToCheckoutUrl } from '../services/stripeService';
+import { createSubscriptionCheckout, createCustomerPortalSession } from '../services/stripeService';
 import { CreditCard, Check, ArrowUpRight, Loader2, ExternalLink } from 'lucide-react';
 
 /**
- * Plan pricing in INR — edit here to update all displayed prices.
+ * Plan pricing in INR —  keep in step with PLAN_PRICES_INR in backend/services/stripe_service.py.
  */
 const PLAN_PRICING = [
     {
@@ -56,7 +56,8 @@ const STATUS_COLORS = {
     active: { bg: '#dcfce7', text: '#166534', label: 'Active' },
     past_due: { bg: '#fef9c3', text: '#92400e', label: 'Past Due' },
     cancelled: { bg: '#fee2e2', text: '#991b1b', label: 'Cancelled' },
-    pending_setup: { bg: '#e0e7ff', text: '#3730a3', label: 'Pending Setup' },
+    trialing: { bg: '#e0e7ff', text: '#3730a3', label: 'Trial' },
+    none: { bg: '#e0e7ff', text: '#3730a3', label: 'No subscription' },
 };
 
 export default function ClinicBilling() {
@@ -66,6 +67,13 @@ export default function ClinicBilling() {
     const [orgBilling, setOrgBilling] = useState(null);
     const [loading, setLoading] = useState(true);
     const [actionLoading, setActionLoading] = useState(null); // tier id or 'portal'
+
+    const [notice, setNotice] = useState(() => {
+        const result = new URLSearchParams(window.location.search).get('billing');
+        if (result === 'success') return 'Payment received. Your new plan will show here within a minute or so.';
+        if (result === 'cancelled') return 'Checkout was cancelled. You have not been charged.';
+        return '';
+    });
 
     useEffect(() => {
         fetchBillingInfo();
@@ -94,11 +102,11 @@ export default function ClinicBilling() {
         if (!user) return;
         setActionLoading(tierId);
         try {
-            const { url } = await createSubscriptionCheckout(user.userId, tierId, user.email);
-            if (url) redirectToCheckoutUrl(url);
+            const url = await createSubscriptionCheckout(user.userId, tierId, user.email);
+            if (url) window.location.href = url;
         } catch (err) {
             console.error('Checkout error:', err);
-            alert('Failed to start checkout. Please try again.');
+            setNotice(err.message);
         } finally {
             setActionLoading(null);
         }
@@ -112,7 +120,7 @@ export default function ClinicBilling() {
             if (url) window.location.href = url;
         } catch (err) {
             console.error('Portal error:', err);
-            alert('Failed to open billing portal. Please try again.');
+            setNotice(err.message);
         } finally {
             setActionLoading(null);
         }
@@ -127,9 +135,9 @@ export default function ClinicBilling() {
     }
 
     const currentPlan = orgBilling?.billing_plan || 'free';
-    const billingStatus = orgBilling?.billing_status || 'pending_setup';
-    const statusInfo = STATUS_COLORS[billingStatus] || STATUS_COLORS.pending_setup;
-    const hasSubscription = !!orgBilling?.stripe_subscription_id;
+    const billingStatus = orgBilling?.billing_status || 'none';
+    const statusInfo = STATUS_COLORS[billingStatus] || STATUS_COLORS.none;
+    const hasSubscription = !!orgBilling?.stripe_subscription_id && ['active', 'past_due', 'trialing'].includes(billingStatus);
 
     const cardStyle = {
         background: theme.name === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.9)',
@@ -138,6 +146,12 @@ export default function ClinicBilling() {
 
     return (
         <div className="space-y-6">
+            {notice && (
+                <p role="status" className="p-4 rounded-xl text-sm" style={{ ...cardStyle, color: theme.textPrimary }}>
+                    {notice}
+                </p>
+            )}
+
             {/* Current Plan Card */}
             <div className="p-6 rounded-2xl" style={cardStyle}>
                 <div className="flex items-center gap-2 mb-4">
@@ -257,7 +271,7 @@ export default function ClinicBilling() {
                                     >
                                         Current Plan
                                     </button>
-                                ) : isUpgrade ? (
+                                ) : isUpgrade && !hasSubscription ? (
                                     <button
                                         onClick={() => handleUpgrade(plan.id)}
                                         disabled={!!actionLoading}
@@ -284,7 +298,7 @@ export default function ClinicBilling() {
                                             color: theme.textMuted,
                                         }}
                                     >
-                                        Downgrade via Portal
+                                        {hasSubscription ? 'Contact us to change' : 'Included'}
                                     </button>
                                 )}
                             </div>

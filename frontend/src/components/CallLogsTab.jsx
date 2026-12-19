@@ -1,14 +1,12 @@
 import { useState, useEffect, Fragment } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { getCallLogsByLocation } from '../services/inquiryService';
-import { Phone, Clock, ChevronDown, ChevronUp, Mic, MessageSquare, Download, CheckCircle, XCircle, Star } from 'lucide-react';
+import { Phone, Clock, ChevronDown, ChevronUp, MessageSquare, Download, CheckCircle, XCircle, Star } from 'lucide-react';
 import { arrayToCSV, downloadCSV } from '../utils/csvExport';
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 /**
  * CallLogsTab Component
- * Displays call logs with inline transcript expansion and audio playback
+ * Displays call logs with inline transcript expansion
  */
 export default function CallLogsTab({ locationId }) {
     const { theme } = useTheme();
@@ -189,7 +187,6 @@ export default function CallLogsTab({ locationId }) {
                                     <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>DURATION</th>
                                     <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>DATA</th>
                                     <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>QUALITY</th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}>RECORDING</th>
                                     <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: theme.textMuted }}></th>
                                 </tr>
                             </thead>
@@ -197,8 +194,6 @@ export default function CallLogsTab({ locationId }) {
                                 {callLogs.map((log, index) => {
                                     const isExpanded = expandedRow === log.id;
                                     const transcript = Array.isArray(log.transcript) ? log.transcript : [];
-                                    const hasRecording = !!(log.recordingUrl && log.callSid);
-                                    const recordingUrl = hasRecording ? `${API_BASE_URL}/api/twilio/recording/${log.callSid}` : null;
 
                                     return (
                                         <Fragment key={log.id}>
@@ -239,13 +234,6 @@ export default function CallLogsTab({ locationId }) {
                                                     <QualityBadge score={log.qualityScore} />
                                                 </td>
                                                 <td className="px-4 py-3">
-                                                    {hasRecording ? (
-                                                        <Mic size={16} style={{ color: theme.accentPrimary }} />
-                                                    ) : (
-                                                        <span style={{ color: theme.textMuted }}>—</span>
-                                                    )}
-                                                </td>
-                                                <td className="px-4 py-3">
                                                     {isExpanded ? (
                                                         <ChevronUp size={16} style={{ color: theme.textMuted }} />
                                                     ) : (
@@ -258,7 +246,7 @@ export default function CallLogsTab({ locationId }) {
                                             {isExpanded && (
                                                 <tr>
                                                     <td
-                                                        colSpan={7}
+                                                        colSpan={6}
                                                         style={{
                                                             padding: '1rem 1.5rem',
                                                             background: theme.name === 'dark' ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.02)',
@@ -299,26 +287,6 @@ export default function CallLogsTab({ locationId }) {
                                                                             <p className="text-xs" style={{ color: theme.textPrimary }}>{log.qualityScore.summary}</p>
                                                                         </div>
                                                                     </div>
-                                                                </div>
-                                                            )}
-
-                                                            {/* Recording Player */}
-                                                            {recordingUrl && (
-                                                                <div>
-                                                                    <div className="flex items-center gap-2 mb-2">
-                                                                        <Mic size={16} style={{ color: theme.accentPrimary }} />
-                                                                        <span className="text-sm font-medium" style={{ color: theme.textPrimary }}>Recording</span>
-                                                                    </div>
-                                                                    <audio controls src={recordingUrl} style={{ width: '100%', height: '36px' }} />
-                                                                    <a
-                                                                        href={recordingUrl}
-                                                                        download={`recording_${log.callSid}.mp3`}
-                                                                        className="inline-flex items-center gap-1 mt-1 text-xs"
-                                                                        style={{ color: theme.accentPrimary, textDecoration: 'none' }}
-                                                                        onClick={(e) => e.stopPropagation()}
-                                                                    >
-                                                                        <Download size={12} /> Download MP3
-                                                                    </a>
                                                                 </div>
                                                             )}
 

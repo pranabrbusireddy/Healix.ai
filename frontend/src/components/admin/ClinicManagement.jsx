@@ -294,9 +294,9 @@ export default function ClinicManagement() {
                                                                         {agentCfg.label}
                                                                     </span>
                                                                 </div>
-                                                                {loc.twilio_number && (
+                                                                {loc.maya_number && (
                                                                     <div className="flex items-center gap-1 mt-1 text-xs" style={{ color: theme.textMuted }}>
-                                                                        <Phone size={10} /> {loc.twilio_number}
+                                                                        <Phone size={10} /> {loc.maya_number}
                                                                     </div>
                                                                 )}
                                                                 {loc.agent_key && (

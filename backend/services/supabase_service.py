@@ -1,7 +1,7 @@
 """
 Backend Supabase Service
 Server-side database operations using the service role key.
-Used by Twilio webhook handlers to persist patient inquiries and call logs.
+Used to persist patient inquiries and call logs.
 Multi-tenant: all writes include org_id + location_id.
 """
 
@@ -84,7 +84,7 @@ class SupabaseService:
         name: str,
         slug: str,
         notification_email: str = "",
-        twilio_number: str = "",
+        maya_number: str = "",
     ) -> Dict[str, Any]:
         """Create a new clinic location under an organization."""
         if not self.client:
@@ -96,7 +96,7 @@ class SupabaseService:
             "name": name,
             "slug": slug,
             "notification_email": notification_email,
-            "twilio_number": twilio_number,
+            "maya_number": maya_number,
             "is_active": True,
             "created_at": now,
             "updated_at": now,
@@ -198,7 +198,7 @@ class SupabaseService:
         location_id: str,
         patient_data: Dict[str, Any],
         call_sid: Optional[str] = None,
-        call_source: str = "twilio_voice",
+        call_source: str = "phone",
         transcript: Optional[list] = None,
         preferred_language: str = "en",
         recording_url: Optional[str] = None,
@@ -340,7 +340,7 @@ class SupabaseService:
     async def update_call_status(
         self, call_sid: str, status: str, duration: int = 0, recording_url: Optional[str] = None
     ) -> None:
-        """Update call log status from Twilio status callback."""
+        """Update call log status from the phone provider."""
         if not self.client:
             return
         try:

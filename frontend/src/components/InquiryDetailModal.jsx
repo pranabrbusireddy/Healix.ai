@@ -1,13 +1,11 @@
 import { useState, useRef, useEffect } from 'react';
-import { X, Mic, Download, Search, Clock, MessageSquare, Phone, Mail, Shield, FileText, Pill, MessageCircle } from 'lucide-react';
+import { X, Search, Clock, MessageSquare, Phone, Mail, Shield, FileText, Pill, MessageCircle } from 'lucide-react';
 import PrescriptionForm from './PrescriptionForm';
 import SendWhatsAppModal from './SendWhatsAppModal';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-
 /**
  * InquiryDetailModal
- * Shows full inquiry details including patient info, call recording, and transcript
+ * Shows full inquiry details including patient info and transcript
  */
 export default function InquiryDetailModal({ inquiry, isOpen, onClose, theme, locationId, orgId, specialtyKey }) {
     const [transcriptSearch, setTranscriptSearch] = useState('');
@@ -33,9 +31,6 @@ export default function InquiryDetailModal({ inquiry, isOpen, onClose, theme, lo
     if (!isOpen || !inquiry) return null;
 
     const transcript = Array.isArray(inquiry.transcript) ? inquiry.transcript : [];
-    const callIdentifier = inquiry.callId || inquiry.callSid;
-    const hasRecording = !!(inquiry.recordingUrl && callIdentifier);
-    const recordingUrl = hasRecording ? `${API_BASE_URL}/api/twilio/recording/${callIdentifier}` : null;
 
     // Filter transcript by search term
     const filteredTranscript = transcript.filter(entry => {
@@ -222,55 +217,6 @@ export default function InquiryDetailModal({ inquiry, isOpen, onClose, theme, lo
                         {inquiry.callDuration > 0 && <span>Duration: {Math.floor(inquiry.callDuration / 60)}m {Math.floor(inquiry.callDuration % 60)}s</span>}
                         {inquiry.callSource && <span>Source: {inquiry.callSource.replace('_', ' ')}</span>}
                     </div>
-                </div>
-
-                {/* Call Recording */}
-                <div
-                    style={{
-                        padding: '1rem 1.5rem',
-                        borderTop: `1px solid ${theme.name === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)'}`,
-                    }}
-                >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
-                        <Mic size={18} style={{ color: theme.accentPrimary }} />
-                        <h3 style={{ fontSize: '0.95rem', fontWeight: 600, color: theme.textPrimary, margin: 0 }}>
-                            Call Recording
-                        </h3>
-                    </div>
-
-                    {recordingUrl ? (
-                        <div>
-                            <audio
-                                controls
-                                src={recordingUrl}
-                                style={{
-                                    width: '100%',
-                                    borderRadius: '0.5rem',
-                                    height: '40px',
-                                }}
-                            />
-                            <a
-                                href={recordingUrl}
-                                download={`recording_${callIdentifier}.mp3`}
-                                style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '0.35rem',
-                                    marginTop: '0.5rem',
-                                    fontSize: '0.8rem',
-                                    color: theme.accentPrimary,
-                                    textDecoration: 'none',
-                                }}
-                            >
-                                <Download size={14} />
-                                Download MP3
-                            </a>
-                        </div>
-                    ) : (
-                        <p style={{ fontSize: '0.85rem', color: theme.textMuted, fontStyle: 'italic' }}>
-                            No recording available for this inquiry.
-                        </p>
-                    )}
                 </div>
 
                 {/* Transcript */}

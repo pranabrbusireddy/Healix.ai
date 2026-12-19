@@ -29,6 +29,12 @@ export const AuthProvider = ({ children }) => {
         });
     };
 
+    // Fresh sign-in: start at this account's own location, never one left over from another account
+    const startAtOwnLocation = (session) => {
+        localStorage.removeItem('healix_selected_location');
+        setSelectedLocationIdState(session.locationIds?.[0] || null);
+    };
+
     // Fetch locations for the user's org
     const fetchLocations = async (orgId) => {
         if (!orgId) return;
@@ -82,13 +88,7 @@ export const AuthProvider = ({ children }) => {
                 if (isMounted && session) {
                     setUser(session);
 
-                    // Set default location
-                    const saved = authService.getSelectedLocation();
-                    if (saved) {
-                        setSelectedLocationIdState(saved);
-                    } else if (session.locationIds?.length > 0) {
-                        setSelectedLocationIdState(session.locationIds[0]);
-                    }
+                    setSelectedLocationIdState(authService.getSelectedLocation() || session.locationIds?.[0] || null);
 
                     // Fetch locations: platform admin gets all orgs, others get their org
                     if (session.role === 'platform_admin') {
@@ -138,12 +138,7 @@ export const AuthProvider = ({ children }) => {
 
         setUser(session);
 
-        const saved = authService.getSelectedLocation();
-        if (saved) {
-            setSelectedLocationIdState(saved);
-        } else if (session.locationIds?.length > 0) {
-            setSelectedLocationIdState(session.locationIds[0]);
-        }
+        startAtOwnLocation(session);
 
         if (session.role === 'platform_admin') {
             fetchAllOrgs();
@@ -164,12 +159,7 @@ export const AuthProvider = ({ children }) => {
         if (result.session) {
             setUser(result.session);
 
-            const saved = authService.getSelectedLocation();
-            if (saved) {
-                setSelectedLocationIdState(saved);
-            } else if (result.session.locationIds?.length > 0) {
-                setSelectedLocationIdState(result.session.locationIds[0]);
-            }
+            startAtOwnLocation(result.session);
 
             if (result.session.role === 'platform_admin') {
                 fetchAllOrgs();

@@ -2,6 +2,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../services/supabaseClient';
+import { languageNames } from '../config/languages';
 import OnboardingWizard from './OnboardingWizard';
 import NavBar from './NavBar';
 import PatientInquiryTable from './PatientInquiryTable';
@@ -35,34 +36,51 @@ export default function ClinicAdminDashboard() {
     const { theme } = useTheme();
     const locationId = getActiveLocationId();
 
-    const [activeTab, setActiveTab] = useState('overview');
+    const [activeTab, setActiveTab] = useState(
+        () => new URLSearchParams(window.location.search).has('billing') ? 'billing' : 'overview'
+    );
     const [specialtyKey, setSpecialtyKey] = useState('general_practice');
+    const [orgName, setOrgName] = useState('');
 
-    // Fetch specialty key from org
+    // Fetch the clinic's name and specialty
     useEffect(() => {
         if (user?.orgId) {
             supabase
                 .from('organizations')
-                .select('specialty_key')
+                .select('name, specialty_key')
                 .eq('id', user.orgId)
                 .single()
                 .then(({ data }) => {
                     if (data?.specialty_key) setSpecialtyKey(data.specialty_key);
+                    if (data?.name) setOrgName(data.name);
                 });
         }
     }, [user?.orgId]);
 
     // Get location name from locations array
     const getLocationName = () => {
-        if (!locationId || !locations.length) return user?.orgName || 'Your Clinic';
+        if (!locationId || !locations.length) return orgName || 'Your Clinic';
         const loc = locations.find(l => l.id === locationId);
-        return loc ? loc.name : user?.orgName || 'Your Clinic';
+        return loc ? loc.name : orgName || 'Your Clinic';
     };
 
     // Get org name
     const getOrgName = () => {
-        return user?.orgName || 'Your Clinic';
+        return orgName || 'Your Clinic';
     };
+
+    // Maya's saved script for this location
+    const [voiceConfig, setVoiceConfig] = useState(null);
+
+    useEffect(() => {
+        if (activeTab !== 'script' || !locationId) return;
+        supabase
+            .from('voice_flow_configs')
+            .select('voice_name, supported_languages, system_instruction')
+            .eq('location_id', locationId)
+            .maybeSingle()
+            .then(({ data }) => setVoiceConfig(data));
+    }, [activeTab, locationId]);
 
     // --- Org status check ---
     const [orgStatus, setOrgStatus] = useState(null);
@@ -153,7 +171,7 @@ export default function ClinicAdminDashboard() {
                             {getOrgName()}
                         </h1>
                         <p style={{ color: theme.textMuted }}>
-                            Welcome, {user?.username} — {getLocationName()}
+                            Welcome, {user?.firstName || user?.username} — {getLocationName()}
                         </p>
                     </div>
 
@@ -171,7 +189,7 @@ export default function ClinicAdminDashboard() {
                 </div>
 
                 {/* Active Phone Number Display */}
-                {locations.some(l => l.twilio_number) && (
+                {locations.some(l => l.maya_number) && (
                     <div
                         className="mb-6 p-4 rounded-xl flex items-center gap-3"
                         style={{
@@ -183,12 +201,26 @@ export default function ClinicAdminDashboard() {
                         <div>
                             <p className="font-semibold text-sm" style={{ color: '#166534' }}>
                                 Maya is active! Your phone number: {' '}
-                                <span className="font-mono">{locations.find(l => l.twilio_number)?.twilio_number}</span>
+                                <span className="font-mono">{locations.find(l => l.maya_number)?.maya_number}</span>
                             </p>
                             <p className="text-sm mt-0.5" style={{ color: '#166534' }}>
                                 Forward your business line to this number, or share it directly with patients.
                             </p>
                         </div>
+                    </div>
+                )}
+
+                {locations.length > 0 && !locations.some(l => l.maya_number) && (
+                    <div
+                        className="mb-6 p-4 rounded-xl"
+                        style={{ background: `${theme.accentPrimary}12`, border: `1px solid ${theme.accentPrimary}40` }}
+                    >
+                        <p className="font-semibold text-sm" style={{ color: theme.textPrimary }}>
+                            Your setup is saved. Maya isn&apos;t answering calls yet.
+                        </p>
+                        <p className="text-sm mt-0.5" style={{ color: theme.textMuted }}>
+                            Next, the Healix team will connect your phone line. You keep your clinic&apos;s number.
+                        </p>
                     </div>
                 )}
 
@@ -402,31 +434,16 @@ export default function ClinicAdminDashboard() {
                                         color: theme.textPrimary,
                                         maxHeight: '500px',
                                         fontSize: '14px',
-                                        fontFamily: 'monospace'
+                                        fontFamily: 'monospace',
+                                        whiteSpace: 'pre-wrap'
                                     }}
                                 >
-                                    {`Voice Agent Configuration for ${getOrgName()}
-Location: ${getLocationName()}
+                                    {voiceConfig
+                                        ? `Voice: ${voiceConfig.voice_name}
+Languages: ${languageNames(voiceConfig.supported_languages || []).join(', ')}
 
-Model: gemini-2.5-flash-native-audio-preview
-Voice: Kore
-Location ID: ${locationId || 'Not set'}
-
-System Instruction:
-- Greet as Maya from ${getOrgName()}
-- Ask caller's preferred language (11 Indian languages supported)
-- Collect patient information for callback
-- DO NOT schedule appointments
-- Data collection: name, phone, email, insurance, reason for visit
-- Professional and empathetic tone
-- Verify spelling for names and email
-
-Supported Languages:
-English, Hindi, Tamil, Telugu, Malayalam, Urdu, Kannada,
-Bengali, Marathi, Gujarati, Punjabi
-
-Full script details are managed by the development team.
-Contact your administrator for script modifications.`}
+${voiceConfig.system_instruction || 'Using the standard script for your specialty.'}`
+                                        : 'No script has been saved for this location yet.'}
                                 </pre>
                             </div>
                         </div>

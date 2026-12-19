@@ -60,12 +60,12 @@ export default function SendWhatsAppModal({ inquiry, prescription, locationId, o
         setSending(true);
         try {
             if (isPrescriptionMode) {
-                const result = await sendPrescriptionWhatsApp(prescription.id, orgId, authenticatedFetch);
-                setSuccess(`Prescription sent! (SID: ${result.messageSid?.slice(0, 12)}...)`);
+                await sendPrescriptionWhatsApp(prescription.id, orgId, authenticatedFetch);
+                setSuccess(`Prescription sent!`);
             } else {
                 if (!toPhone.trim()) { setError('Phone number is required'); setSending(false); return; }
                 if (!body.trim()) { setError('Message body is required'); setSending(false); return; }
-                const result = await sendWhatsApp({
+                await sendWhatsApp({
                     locationId,
                     orgId,
                     toPhone: toPhone.trim(),
@@ -73,7 +73,7 @@ export default function SendWhatsAppModal({ inquiry, prescription, locationId, o
                     messageType: 'text',
                     inquiryId: inquiry?.id,
                 }, authenticatedFetch);
-                setSuccess(`Message sent! (SID: ${result.messageSid?.slice(0, 12)}...)`);
+                setSuccess(`Message sent!`);
             }
             onSuccess?.();
         } catch (e) {

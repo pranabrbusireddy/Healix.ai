@@ -1,0 +1,5 @@
+# Links this folder to the Healix Supabase project
+project_id = "healix-clinicos"
+
+[db]
+major_version = 17
