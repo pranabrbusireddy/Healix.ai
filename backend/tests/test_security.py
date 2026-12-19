@@ -166,3 +166,14 @@ def test_staff_and_signed_out_visitors_cannot_use_billing(client, stripe):
     assert checkout(client).status_code == 401
     sign_in({**OWNER_A, "role": "staff"})
     assert checkout(client).status_code == 403
+
+
+# ---------------- Rate limits ----------------
+
+def test_each_visitor_has_their_own_limit_and_cannot_fake_an_address(monkeypatch):
+    from middleware.rate_limiter import client_address
+    request = SimpleNamespace(headers={"CF-Connecting-IP": "1.2.3.4"}, client=SimpleNamespace(host="10.0.0.1"))
+    monkeypatch.delenv("RENDER", raising=False)
+    assert client_address(request) == "10.0.0.1"
+    monkeypatch.setenv("RENDER", "true")
+    assert client_address(request) == "1.2.3.4"

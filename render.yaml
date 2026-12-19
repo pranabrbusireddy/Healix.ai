@@ -3,8 +3,8 @@ services:
     name: healix-api
     runtime: docker
     dockerfilePath: ./Dockerfile
-    region: oregon
-    plan: starter
+    region: singapore # closest to the Mumbai database
+    plan: free # sleeps when idle; move to starter before clinics rely on it
     healthCheckPath: /health
     envVars:
       - key: ENVIRONMENT
@@ -13,33 +13,20 @@ services:
         value: https://healix-api.onrender.com
       - key: EMAIL_VERIFICATION_ENABLED
         value: "false"
-      # All secrets must be set manually in Render dashboard
-      - key: GEMINI_API_KEY
-        sync: false
+      # Public values, also built into the website
       - key: SUPABASE_URL
-        sync: false
+        value: https://yktujzmdktnpjsmekhgc.supabase.co
       - key: SUPABASE_ANON_KEY
-        sync: false
+        value: sb_publishable_yxE9B-NvXpN9wOTce90-lw_jV7lEX-3
+      # Secrets: typed into Render, never stored here
       - key: SUPABASE_SERVICE_KEY
         sync: false
-      - key: SUPABASE_JWT_SECRET
+      - key: GEMINI_API_KEY
         sync: false
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        sync: false
-      - key: SMTP_USERNAME
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
-      - key: STRIPE_SECRET_KEY
-        sync: false
-      - key: STRIPE_WEBHOOK_SECRET
-        sync: false
-      - key: HEALIX_INTERNAL_API_KEY
-        sync: false
-      # Signs prescription links and voice streams; Render creates it
+      # Render creates these
       - key: HEALIX_SIGNING_SECRET
         generateValue: true
+      - key: HEALIX_INTERNAL_API_KEY
+        generateValue: true
+      # Add in Render when ready: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
+      # SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, EMAIL_FROM
